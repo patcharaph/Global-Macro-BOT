@@ -18,6 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from flowmacro.portfolio.allocator import _INVESTABLE, compute_blended_weights
+from flowmacro.portfolio.core_tilt import core_tilt_weights
 from flowmacro.portfolio.momentum_filter import apply_momentum_filter
 from flowmacro.portfolio.vol_targeting import apply_vol_targeting
 from flowmacro.regime.probabilities import compute_regime_probabilities
@@ -35,6 +36,14 @@ PARAM_GRID: dict[str, tuple] = {
 }
 
 
+# Structure knobs (issue #9). Only used when structure == "core_tilt".
+STRUCTURE_GRID: dict[str, tuple] = {
+    "tilt_scale":    (0.25, 0.35, 0.50),       # max share of the regime view
+    "confidence":    ("margin", "entropy"),    # confidence → tilt size
+    "low_conf_cash": (0.0, 0.10, 0.20),        # cash at zero confidence
+}
+
+
 @dataclass(frozen=True)
 class StrategyConfig:
     version: str
@@ -43,17 +52,35 @@ class StrategyConfig:
     vol_target: float | None = 0.10
     invested_fraction: float = 0.80
     rebalance_band: float = 0.0
+    # issue #9 — "blend" = V3 (Σ p_k × basket_k); "core_tilt" = core + scaled tilt
+    structure: str = "blend"
+    core: dict = field(default_factory=dict)        # empty → core_tilt.DEFAULT_CORE
+    tilt_scale: float = 0.35
+    tilt_cap: float = 0.07
+    tilt_budget: float = 0.30
+    confidence: str = "margin"
+    low_conf_cash: float = 0.10
     created: str = ""
     notes: str = ""
     extra: dict = field(default_factory=dict)
 
     def params(self) -> dict:
-        return {k: getattr(self, k) for k in PARAM_GRID}
+        out = {k: getattr(self, k) for k in PARAM_GRID}
+        if self.structure != "blend":
+            out.update(structure=self.structure,
+                       **{k: getattr(self, k) for k in (*STRUCTURE_GRID, "tilt_cap", "tilt_budget")})
+        return out
 
     def validate(self) -> None:
         for k, allowed in PARAM_GRID.items():
             if getattr(self, k) not in allowed:
                 raise ValueError(f"{self.version}: {k}={getattr(self, k)!r} not in allowed {allowed}")
+        if self.structure not in ("blend", "core_tilt"):
+            raise ValueError(f"{self.version}: unknown structure {self.structure!r}")
+        if self.structure == "core_tilt":
+            for k, allowed in STRUCTURE_GRID.items():
+                if getattr(self, k) not in allowed:
+                    raise ValueError(f"{self.version}: {k}={getattr(self, k)!r} not in allowed {allowed}")
 
 
 def load(version: str, directory: Path = CONFIG_DIR) -> StrategyConfig:
@@ -90,6 +117,21 @@ def regime_probs(cfg: StrategyConfig, growth: float, inflation: float) -> dict[s
     return compute_regime_probabilities(growth, inflation, tau=cfg.tau)
 
 
+def explain(cfg: StrategyConfig, probs: dict[str, float]) -> dict | None:
+    """Core / tilt / confidence breakdown (before filters) for core_tilt configs."""
+    if cfg.structure != "core_tilt":
+        return None
+    return core_tilt_weights(probs, cfg.core or None, cfg.tilt_scale, cfg.tilt_cap,
+                             cfg.tilt_budget, cfg.confidence, cfg.low_conf_cash)[1]
+
+
+def pre_filter_weights(cfg: StrategyConfig, probs: dict[str, float]) -> dict[str, float]:
+    if cfg.structure == "core_tilt":
+        return core_tilt_weights(probs, cfg.core or None, cfg.tilt_scale, cfg.tilt_cap,
+                                 cfg.tilt_budget, cfg.confidence, cfg.low_conf_cash)[0]
+    return compute_blended_weights(probs)
+
+
 def apply_config(
     cfg: StrategyConfig,
     probs: dict[str, float],
@@ -102,7 +144,7 @@ def apply_config(
     held: last week's target; kept unchanged if no asset moves more than
     cfg.rebalance_band (hysteresis against churn).
     """
-    w = compute_blended_weights(probs)
+    w = pre_filter_weights(cfg, probs)
     if cfg.invested_fraction != _INVESTABLE:
         scale = cfg.invested_fraction / _INVESTABLE
         w = {a: v * scale for a, v in w.items()}

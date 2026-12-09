@@ -1,8 +1,18 @@
 {
-  "total": 216,
+  "total": 235,
   "runs": [
-    {"date": "2026-12-10", "script": "scripts/propose_config.py", "n": 216,
-     "note": "PARAM_GRID (weekly-close simulator, before issue #12 timing change)"}
+    {
+      "date": "2026-12-10",
+      "script": "scripts/propose_config.py",
+      "n": 216,
+      "note": "PARAM_GRID (weekly-close simulator, before issue #12 timing change)"
+    },
+    {
+      "date": "2026-12-10",
+      "script": "scripts/compare_configs.py",
+      "n": 19,
+      "note": "compare v1 v2 + structure sensitivity"
+    }
   ],
   "unlogged": "V3 design (2026-06), sweep_ml_weight.py, test_levers.py, _compare_params.py and earlier tuning were not counted"
 }
