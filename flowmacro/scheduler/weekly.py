@@ -176,9 +176,10 @@ def run() -> None:
 
         # V3 Step 2: Softmax regime probabilities → canonical label (issue #5)
         regime_probs = strategy_config.regime_probs(_cfg, growth, inflation, score_history)
+        regime, regime_conf = dominant_regime(regime_probs)
         # Calibrated reading of the same scores (issue #11): with tau 20, a
         # stated 40–50% came true ~90% of the time. Shown, not traded on.
-        from flowmacro.regime.probabilities import calibrated_tau, compute_regime_probabilities
+        from flowmacro.regime.probabilities import calibrated_tau
         _cal_tau = calibrated_tau()
         _cal_line = ""
         if _cal_tau and _cal_tau != _cfg.tau:
@@ -186,7 +187,6 @@ def run() -> None:
             _cal_line = (f"Calibrated:      {regime} {_cp[regime]*100:.0f}% "
                          f"(tau {_cal_tau:g} from reports/calibration.md — how often this reading "
                          f"has matched the regime later confirmed by revised data)\n")
-        regime, regime_conf = dominant_regime(regime_probs)
 
         logger.info(
             f"Regime={regime} (V3 dominant {regime_conf:.1f}%) "
