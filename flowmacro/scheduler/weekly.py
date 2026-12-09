@@ -5,8 +5,7 @@ from loguru import logger
 from flowmacro.data.sources.fred import fetch_series
 from flowmacro.data.store import upsert_series, read_series
 from flowmacro.data.point_in_time import fetch_and_store_vintages, read_point_in_time
-from flowmacro.regime.indicators import INDICATORS, normalize
-from flowmacro.regime.scorer import compute_scores
+from flowmacro.regime.scoring import SCORE_DATA_START, read_raws, score_daily, stale_report
 from flowmacro.regime.classifier import classify
 from flowmacro.regime.probabilities import compute_regime_probabilities, dominant_regime
 from flowmacro.portfolio.allocator import REGIME_WEIGHTS, compute_blended_weights
@@ -22,10 +21,12 @@ _FRED_SERIES = [
 _COT_SERIES = [
     "cot_sp500_net", "cot_treasury10y_net",
     "cot_gold_net",  "cot_crude_net",
+    # net / open interest — what the regime score uses (issue #11)
+    "cot_sp500_netoi", "cot_treasury10y_netoi",
+    "cot_gold_netoi",  "cot_crude_netoi",
 ]
 
 _START_FETCH = "2005-01-01"
-_START_COMPUTE = "2019-01-01"  # 6 years for 5-year rolling window + buffer
 _START_COT = str(date.today().year - 1) + "-01-01"  # previous + current year
 
 _REGIME_CODE = {
@@ -113,13 +114,16 @@ def run() -> None:
                 logger.warning(f"FRED {series_id} skipped: {exc}")
 
         # 2b. Fetch and store COT indicators
-        from flowmacro.data.sources.cot import fetch_cot_net
-        for cot_id in _COT_SERIES:
-            try:
-                cot_data = fetch_cot_net(cot_id, start=_START_COT)
+        #     One download per year for all series. The first run after #11
+        #     backfills the net/OI series from SCORE_DATA_START (≈ 20 files).
+        from flowmacro.data.sources.cot import fetch_cot_all
+        try:
+            _have = read_series("cot_sp500_netoi", start=SCORE_DATA_START)
+            _cot_start = _START_COT if len(_have) > 52 * 15 else SCORE_DATA_START
+            for cot_id, cot_data in fetch_cot_all(_cot_start, series_ids=_COT_SERIES).items():
                 upsert_series(cot_id, cot_data)
-            except Exception as exc:
-                logger.warning(f"COT {cot_id} skipped: {exc}")
+        except Exception as exc:
+            logger.warning(f"COT skipped: {exc}")
 
         # 2c. ALFRED first releases (pit_* series) for revised monthly/quarterly
         #     FRED data, so values are dated by publication, not observation (#7)
@@ -136,20 +140,18 @@ def run() -> None:
 
         # 3. Read indicators point-in-time (indexed by publication date, same as
         #    the backtests), resample to daily, compute current percentile
-        normalized_latest: dict[str, float] = {}
-        for ind in INDICATORS:
-            try:
-                raw = read_point_in_time(ind.series_id, start=_START_COMPUTE)
-                if raw.empty:
-                    logger.warning(f"No data for {ind.name} ({ind.series_id})")
-                    continue
-                daily = raw.resample("D").ffill()
-                normed = normalize(daily, ind, window_years=5)
-                last_idx = normed.last_valid_index()
-                if last_idx is not None:
-                    normalized_latest[ind.name] = float(normed.loc[last_idx])
-            except Exception as exc:
-                logger.warning(f"Indicator {ind.name} skipped: {exc}")
+        #    Same scorer as scripts/backtest.py (flowmacro.regime.scoring, issue
+        #    #11): 5-calendar-year percentiles from the same data start, and
+        #    indicators whose last publication is too old are left out.
+        _today = pd.Timestamp(date.today())
+        _raws = read_raws(lambda sid: read_point_in_time(sid, start=SCORE_DATA_START))
+        _scores_d, _norm_d, _ = score_daily(_raws, end=_today)
+        normalized_latest: dict[str, float] = {
+            k: float(v) for k, v in _norm_d.iloc[-1].dropna().items()
+        }
+        stale_indicators = stale_report(_raws, _today)
+        if stale_indicators:
+            logger.warning(f"Stale indicators left out of the score: {stale_indicators}")
 
         if len(normalized_latest) < 5:
             raise ValueError(f"Only {len(normalized_latest)} indicators available — aborting")
@@ -157,10 +159,14 @@ def run() -> None:
         logger.info(f"Normalized indicators: {normalized_latest}")
 
         # 4. Score and classify
-        scores_df = pd.DataFrame([normalized_latest], index=[pd.Timestamp(date.today())])
-        axis_scores = compute_scores(scores_df)
-        growth    = float(axis_scores["growth_score"].iloc[0])
-        inflation = float(axis_scores["inflation_score"].iloc[0])
+        growth    = float(_scores_d["growth_score"].iloc[-1])
+        inflation = float(_scores_d["inflation_score"].iloc[-1])
+        # Weekly scores BEFORE this decision (Thursday close = yesterday in
+        # Bangkok) for probability smoothing — what the backtest passes too
+        _decision_thu = _today - pd.Timedelta(days=(_today.weekday() - 3) % 7)
+        score_history = (_scores_d.resample("W-THU").last()
+                         .dropna(subset=["growth_score", "inflation_score"])
+                         .loc[: _decision_thu - pd.Timedelta(days=1)])
         # V2 hard classifier: secondary diagnostic only (and ML shadow comparison)
         result    = classify(growth, inflation)
 
@@ -169,7 +175,17 @@ def run() -> None:
         logger.info(f"Strategy config: {_cfg.version} {_cfg.params()}")
 
         # V3 Step 2: Softmax regime probabilities → canonical label (issue #5)
-        regime_probs = strategy_config.regime_probs(_cfg, growth, inflation)
+        regime_probs = strategy_config.regime_probs(_cfg, growth, inflation, score_history)
+        # Calibrated reading of the same scores (issue #11): with tau 20, a
+        # stated 40–50% came true ~90% of the time. Shown, not traded on.
+        from flowmacro.regime.probabilities import calibrated_tau, compute_regime_probabilities
+        _cal_tau = calibrated_tau()
+        _cal_line = ""
+        if _cal_tau and _cal_tau != _cfg.tau:
+            _cp = compute_regime_probabilities(growth, inflation, tau=_cal_tau)
+            _cal_line = (f"Calibrated:      {regime} {_cp[regime]*100:.0f}% "
+                         f"(tau {_cal_tau:g} from reports/calibration.md — how often this reading "
+                         f"has matched the regime later confirmed by revised data)\n")
         regime, regime_conf = dominant_regime(regime_probs)
 
         logger.info(
@@ -227,7 +243,7 @@ def run() -> None:
         _dd_live = _config_drawdown(_cfg)
         _, blended_weights = strategy_config.decide(
             _cfg, growth, inflation, daily_prices, pd.Timestamp(date.today()),
-            held=_prev_weights or None, drawdown=_dd_live,
+            held=_prev_weights or None, drawdown=_dd_live, score_history=score_history,
         )
         from flowmacro.portfolio.conventions import COST_LABEL, turnover as _turnover, turnover_cost as _tcost
         _live_turnover = _turnover(_prev_weights or None, blended_weights)
@@ -364,7 +380,7 @@ def run() -> None:
             ledger.record(_cfg.version, "live", date.today(), regime, regime_conf,
                           blended_weights, _price_on)
             for _sc in strategy_config.shadows():
-                _sp = strategy_config.regime_probs(_sc, growth, inflation)
+                _sp = strategy_config.regime_probs(_sc, growth, inflation, score_history)
                 _sr, _sconf = dominant_regime(_sp)
                 _sx = strategy_config.explain(_sc, _sp)
                 if _sx:
@@ -373,6 +389,7 @@ def run() -> None:
                 _, _sw = strategy_config.decide(
                     _sc, growth, inflation, daily_prices, pd.Timestamp(date.today()),
                     held=(_sprev or {}).get("weights"), drawdown=_config_drawdown(_sc),
+                    score_history=score_history,
                 )
                 _row = ledger.record(_sc.version, "shadow", date.today(), _sr, _sconf, _sw, _price_on)
                 _net = _row["net_return"]
@@ -558,6 +575,7 @@ def run() -> None:
             f"Regime:          {regime}  (V3 dominant — drives the allocation)\n"
             f"Previous:        {prev_str}\n"
             f"V3 dominant probability: {regime_conf:.1f}%\n"
+            f"{_cal_line}"
             f"V2 classifier:   {result.regime}  (distance from centre {result.confidence:.1f} / 100)\n"
             f"Growth Score:    {growth:.1f}\n"
             f"Inflation Score: {inflation:.1f}\n"
@@ -575,7 +593,11 @@ def run() -> None:
             f"\n{alloc_section}\n"
             f"\nIndicators ({len(normalized_latest)}): "
             f"{', '.join(normalized_latest.keys())}"
-            f"{thesis_body}"
+            + (f"\nStale — left out of the score: " + ", ".join(
+                f"{x['name']} ({x['series_id']}, last published {x['last_published'] or 'never'}"
+                + (f", {x['age_days']}d > {x['max_age_days']}d" if x['age_days'] is not None else "") + ")"
+                for x in stale_indicators) if stale_indicators else "")
+            + f"{thesis_body}"
             f"{paper_section}"
             f"{_exec_section}"
         )

@@ -2,7 +2,8 @@
   "active": "v1",
   "shadow": [
     "v2",
-    "v3"
+    "v3",
+    "v4"
   ],
   "history": [
     {
@@ -22,6 +23,12 @@
       "shadow_added": "v3",
       "by": "Claude for owner (issue #10)",
       "note": "v2 + standard risk layer (10M SMA, risk-only vol target, drawdown steps, 2pp band, partial rebalance); paper only"
+    },
+    {
+      "date": "2026-12-10",
+      "shadow_added": "v4",
+      "by": "Claude for owner (issue #11)",
+      "note": "v3 with calibrated tau 3.5; paper only"
     }
   ]
 }

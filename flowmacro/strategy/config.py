@@ -36,6 +36,12 @@ PARAM_GRID: dict[str, tuple] = {
 }
 
 
+# Extra tau values a config may use (issue #11): scripts/calibrate_regime.py
+# picks tau by probability calibration (Brier), not by backtest returns. Not
+# part of PARAM_GRID, so proposals and the DSR/PBO trial set are unchanged.
+CALIBRATION_TAUS: tuple[float, ...] = (2.5, 3.5, 5.0, 7.5, 10.0, 30.0, 40.0)
+
+
 # Structure knobs (issue #9). Only used when structure == "core_tilt".
 STRUCTURE_GRID: dict[str, tuple] = {
     "tilt_scale":    (0.25, 0.35, 0.50),       # max share of the regime view
@@ -50,9 +56,10 @@ RISK_GRID: dict[str, tuple] = {
     "vol_scope":     ("portfolio", "risk"),    # scale everything, or risk assets only
     "asset_band":    (0.0, 0.01, 0.02),        # per-asset no-trade band
     "trade_rate":    (1.0, 0.5),               # share of the gap to target traded per week
+    "prob_smoothing": (0, 2, 4, 8),            # issue #11: EMA span (weeks) of regime probabilities, 0 = off
 }
 RISK_DEFAULTS = {"trend_overlay": "dual", "vol_scope": "portfolio", "asset_band": 0.0,
-                 "trade_rate": 1.0, "dd_steps": []}
+                 "trade_rate": 1.0, "dd_steps": [], "prob_smoothing": 0}
 
 
 @dataclass(frozen=True)
@@ -77,6 +84,7 @@ class StrategyConfig:
     dd_steps: list = field(default_factory=list)   # [[drawdown, exposure], ...] e.g. [[0.10, 0.75], [0.15, 0.5]]
     asset_band: float = 0.0
     trade_rate: float = 1.0
+    prob_smoothing: int = 0      # EMA span in weeks over this and past weeks' probabilities
     created: str = ""
     notes: str = ""
     extra: dict = field(default_factory=dict)
@@ -91,6 +99,8 @@ class StrategyConfig:
 
     def validate(self) -> None:
         for k, allowed in PARAM_GRID.items():
+            if k == "tau":
+                allowed = tuple(allowed) + CALIBRATION_TAUS
             if getattr(self, k) not in allowed:
                 raise ValueError(f"{self.version}: {k}={getattr(self, k)!r} not in allowed {allowed}")
         if self.structure not in ("blend", "core_tilt"):
@@ -140,8 +150,30 @@ def shadows(path: Path = REGISTRY) -> list[StrategyConfig]:
     return [load(v, path.parent) for v in registry(path).get("shadow", [])]
 
 
-def regime_probs(cfg: StrategyConfig, growth: float, inflation: float) -> dict[str, float]:
-    return compute_regime_probabilities(growth, inflation, tau=cfg.tau)
+SMOOTHING_LOOKBACK = 4   # × span: weeks of history the EMA uses (weight left < 1%)
+
+
+def regime_probs(cfg: StrategyConfig, growth: float, inflation: float,
+                 score_history: pd.DataFrame | None = None) -> dict[str, float]:
+    """Softmax probabilities, EMA-smoothed over past weekly scores if configured.
+
+    score_history: weekly growth_score / inflation_score STRICTLY BEFORE this
+    decision (oldest first). Stateless: live and backtest rebuild the EMA from
+    the same scores, so they agree (issue #11).
+    """
+    probs = compute_regime_probabilities(growth, inflation, tau=cfg.tau)
+    span = cfg.prob_smoothing
+    if not span or score_history is None or score_history.empty:
+        return probs
+    alpha = 2.0 / (span + 1.0)
+    hist = score_history.tail(SMOOTHING_LOOKBACK * span)
+    ema = None
+    for g, i in zip(hist["growth_score"], hist["inflation_score"]):
+        p = compute_regime_probabilities(float(g), float(i), tau=cfg.tau)
+        ema = p if ema is None else {k: alpha * p[k] + (1 - alpha) * ema[k] for k in p}
+    out = {k: alpha * probs[k] + (1 - alpha) * ema[k] for k in probs}
+    total = sum(out.values())
+    return {k: v / total for k, v in out.items()}
 
 
 def explain(cfg: StrategyConfig, probs: dict[str, float]) -> dict | None:
@@ -254,13 +286,14 @@ def decide(
     asof,
     held: dict[str, float] | None = None,
     drawdown: float | None = None,
+    score_history: pd.DataFrame | None = None,
 ) -> tuple[dict[str, float], dict[str, float]]:
     """(regime probabilities, final target weights) for one rebalance.
 
     The live weekly job and scripts/backtest.py both call exactly this, so a
     backtest week and the email for the same inputs give the same weights.
     """
-    probs = regime_probs(cfg, growth, inflation)
+    probs = regime_probs(cfg, growth, inflation, score_history)
     ph = None
     if daily_prices is not None and not daily_prices.empty:
         ph = weekly_price_history(daily_prices, asof)

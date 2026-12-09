@@ -21,7 +21,27 @@ STALE_THRESHOLD_DAYS: dict[str, int] = {
     # COT (weekly CFTC release, Friday)
     "cot_sp500_net": 10, "cot_treasury10y_net": 10,
     "cot_gold_net": 10, "cot_crude_net": 10,
+    "cot_sp500_netoi": 10, "cot_treasury10y_netoi": 10,
+    "cot_gold_netoi": 10, "cot_crude_netoi": 10,
 }
+
+# Scoring (issue #11): an indicator whose latest PUBLICATION is older than this
+# on the scoring date is left out of the growth/inflation score (and named in
+# the email). Ages are counted from publication dates (point-in-time series),
+# so they allow for the normal release cadence plus slack.
+MAX_AGE_DAYS: dict[str, int] = {
+    "T10Y2Y": 7, "BAA10Y": 7, "T5YIE": 7,              # daily
+    "copper_gold": 7, "spy_200ma": 7, "dxy_trend": 7,  # daily prices
+    "ICSA": 14,                                        # weekly
+    "IPMAN": 45, "UNRATE": 45, "cpi_yoy": 45,          # monthly
+    "A191RL1Q225SBEA": 110,                            # quarterly
+    "cot_sp500_netoi": 14, "cot_treasury10y_netoi": 14,
+    "cot_gold_netoi": 14, "cot_crude_netoi": 14,       # weekly (Friday release)
+}
+
+
+def max_age_days(series_id: str) -> int:
+    return MAX_AGE_DAYS.get(series_id, 14)
 _DEFAULT_STALE_DAYS = 3  # fallback for price tickers
 
 
@@ -46,7 +66,8 @@ INDICATORS: list[Indicator] = [
     Indicator("yield_curve",    "T10Y2Y",           "growth",    1, False, "fred"),
     Indicator("credit_spread",  "BAA10Y",            "growth",    1, True,  "fred"),
     Indicator("initial_claims", "ICSA",              "growth",    1, True,  "fred"),
-    Indicator("ism_pmi",        "IPMAN",             "growth",    2, False, "fred"),
+    # IPMAN = Industrial Production: Manufacturing (Fed G.17), not the ISM PMI
+    Indicator("industrial_production", "IPMAN",      "growth",    2, False, "fred"),
     Indicator("copper_gold",    "copper_gold",       "growth",    2, False, "price"),
     Indicator("spy_200ma",      "spy_200ma",         "growth",    2, False, "price"),
     Indicator("unemployment",   "UNRATE",            "growth",    3, True,  "fred"),
@@ -59,18 +80,25 @@ INDICATORS: list[Indicator] = [
     Indicator("dxy_trend",      "dxy_trend","inflation", 2, True,  "price"),
     Indicator("cpi_yoy",        "cpi_yoy",  "inflation", 3, False, "fred",
               abs_lo=0.0, abs_hi=4.0),   # 0%→0  2%→50  4%→100  (clipped)
-    # COT indicators (speculative net positioning, weekly)
-    Indicator("cot_sp500",       "cot_sp500_net",       "growth",    2, False, "cot"),
-    Indicator("cot_treasury10y", "cot_treasury10y_net", "growth",    2, True,  "cot"),
-    Indicator("cot_gold",        "cot_gold_net",        "inflation", 2, False, "cot"),
-    Indicator("cot_crude",       "cot_crude_net",       "inflation", 3, False, "cot"),
+    # COT: non-commercial net position / open interest (issue #11), so a
+    # growing market does not look like growing conviction. Weekly, dated by
+    # Friday release (point_in_time.FIXED_LAG_DAYS), as-of Tuesday in storage.
+    Indicator("cot_sp500",       "cot_sp500_netoi",       "growth",    2, False, "cot"),
+    Indicator("cot_treasury10y", "cot_treasury10y_netoi", "growth",    2, True,  "cot"),
+    Indicator("cot_gold",        "cot_gold_netoi",        "inflation", 2, False, "cot"),
+    Indicator("cot_crude",       "cot_crude_netoi",       "inflation", 3, False, "cot"),
 ]
 
 
 def compute_percentile(series: pd.Series, window_years: int = 5) -> pd.Series:
-    """Rolling percentile rank (0-100) over a lookback window of trading days."""
-    window = window_years * 252
-    pct = series.rolling(window, min_periods=window // 2).rank(pct=True) * 100
+    """Rolling percentile rank (0-100) over the last `window_years` CALENDAR years.
+
+    The window is a time span, not a row count: indicators are forward-filled to
+    calendar days, where 5 × 252 rows was only ≈ 3.45 years (issue #11, M3).
+    Needs half the window of history before producing a value.
+    """
+    days = int(round(window_years * 365.25))
+    pct = series.rolling(f"{days}D", min_periods=days // 2).rank(pct=True) * 100
     pct.name = series.name
     return pct
 

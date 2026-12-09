@@ -79,6 +79,8 @@ def ablations(c) -> list[tuple[str, dict]]:
     out.append(("dd=off", {"dd_steps": []}) if c.dd_steps else ("dd=10/15", {"dd_steps": DD_STEPS}))
     out.append(("band=0", {"asset_band": 0.0}) if c.asset_band else ("band=2pp", {"asset_band": 0.02}))
     out.append(("trade_rate=1", {"trade_rate": 1.0}) if c.trade_rate < 1 else ("trade_rate=0.5", {"trade_rate": 0.5}))
+    out.append(("ema=0", {"prob_smoothing": 0}) if c.prob_smoothing else ("ema=4", {"prob_smoothing": 4}))
+    out.append(("tau=20", {"tau": 20.0}) if c.tau != 20.0 else ("tau=3.5", {"tau": 3.5}))
     return out
 
 

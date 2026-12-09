@@ -15,7 +15,8 @@ Personal position trading bot ที่ตรวจจับ macro regime แล
 ├── ดึง FRED indicators (yield curve, credit spread, CPI, ฯลฯ)
 ├── ดึง CFTC COT data (S&P 500, 10Y Treasury, Gold, Crude)
 ├── ดึง price data (21 tickers + BTC spot)
-├── คำนวณ percentile rank (rolling 5 ปี)
+├── คำนวณ percentile rank (rolling 5 ปีปฏิทิน, flowmacro/regime/scoring.py ตัวเดียวกับ backtest)
+├── ตัด indicator ที่ข้อมูลเก่าเกินเกณฑ์ออกจากคะแนน (อีเมลบอกว่าตัวไหน)
 ├── คำนวณ Growth Score + Inflation Score (0–100)
 ├── V3: Softmax regime probabilities (4 regimes)
 ├── V3: Blended allocation = Σ p_k × w_k (ทุก regime พร้อมกัน)
@@ -37,6 +38,19 @@ Personal position trading bot ที่ตรวจจับ macro regime แล
 | **Growth ต่ำ** | DEFLATION  | STAGFLATION |
 
 **TRANSITIONING** — ไม่ได้ใช้ในการจัดสรรของ V3 (`compute_blended_weights` ตัดออก) ถ้าความน่าจะเป็นเท่ากันทั้ง 4 regime V3 (`v1`) ยังลงทุน 80% ตามค่าเฉลี่ยของ 4 ตะกร้า ไม่ได้ถอยไปตะกร้าป้องกัน ส่วนโครง core + tilt (`v2`) ความไม่แน่นอนทำให้ tilt หายและเพิ่มเงินสด แทนการใช้ป้าย TRANSITIONING
+
+### คะแนนและความน่าจะเป็น (issue #11)
+
+- **ตัวคำนวณคะแนนตัวเดียว:** `flowmacro/regime/scoring.py` ใช้ทั้ง weekly job และ backtest จากข้อมูลเริ่ม 2005 เดียวกัน วันเดียวกันได้คะแนนเท่ากัน (มีเทส)
+- **Percentile 5 ปีปฏิทินจริง:** เดิม 5×252 แถวบนข้อมูลรายวันตามปฏิทิน ได้แค่ ≈ 3.45 ปี
+- **Indicator ที่ประกาศล่าสุดเก่ากว่า `MAX_AGE_DAYS`:** ไม่นับในคะแนน และอีเมลระบุชื่อ
+- **COT:** ใช้ net / open interest เก็บตามวัน as-of (อังคาร) และใช้ตามวันประกาศ (ศุกร์)
+- **ชื่อ indicator:** `IPMAN` ชื่อ `industrial_production` (เดิมชื่อ `ism_pmi` แต่ไม่ใช่ PMI) ส่วน ML model เดิมยังรับชื่อเก่าผ่าน alias
+- **Calibration:** `scripts/calibrate_regime.py` วัดว่าความน่าจะเป็นที่อีเมลแสดงตรงกับ regime ที่ข้อมูลฉบับแก้ไขยืนยันภายหลังแค่ไหน (Brier, reliability) ผลอยู่ใน `reports/calibration.md` และตาราง p รายสัปดาห์อยู่ใน `reports/regime_probs_weekly.csv`
+  - tau 20 มั่นใจน้อยเกินจริง: ที่บอก 40–50% เกิดจริง ~90%
+  - tau ที่ calibrate แล้วคือ 3.5 อีเมลแสดงค่านี้แยกเป็นบรรทัด "Calibrated"
+  - **ยังไม่ได้ใช้ tau 3.5 กับการจัดสรรของ v1** เพราะใน backtest ทำให้ Sharpe ของ v1 ลดจาก 0.79 เหลือ 0.56
+- **Smoothing (`prob_smoothing`, EMA):** เป็น knob ใน config คำนวณจากคะแนนย้อนหลังแบบเดียวกันทั้ง live และ backtest ผล calibration บอกว่าทำให้แย่ลงทุก tau จึงปิดไว้
 
 ### V3 Regime Probabilities
 
@@ -84,12 +98,12 @@ Live execution (IBKR): เพดาน 25% ต่อสินทรัพย์,
 
 | | CAGR | Sharpe | Max DD | turnover/ปี | holdout (26 สัปดาห์) |
 |---|---|---|---|---|---|
-| `v1` V3 blend (live) | 5.4% | 0.78 | 12.2% | 2.41× | −4.3% |
-| `v2` core + tilt (shadow) | 4.3% | 0.83 | 11.4% | 0.78× | −2.5% |
-| `v3` v2 + risk layer (shadow) | 3.8% | 0.96 | 5.1% | 0.72× | −1.5% |
+| `v1` V3 blend (live) | 5.4% | 0.79 | 11.9% | 2.36× | −4.7% |
+| `v3` core + tilt + risk layer (shadow) | 3.6% | 0.95 | 5.0% | 0.72× | −1.6% |
+| `v4` v3 + calibrated tau 3.5 (shadow) | 4.3% | 0.94 | 5.0% | 0.97× | −2.0% |
 | 60/40 SPY/AGG | 9.6% | 0.96 | 21.3% | — | −0.6% |
 
-`v3` มี Sharpe เท่า 60/40 ด้วย drawdown ราว ¼ แต่ CAGR ต่ำกว่ามากเพราะลงทุนน้อยกว่า ทุก config **ยังแพ้ 60/40 ด้าน CAGR** ตัวเลขล่าสุดอยู่ใน `reports/` (ตัวเลข V3 walk-forward เดิม Sharpe 1.06 มาจาก backtest ที่เห็นข้อมูลล่วงหน้า เลิกอ้างแล้ว)
+ตัวเลขหลัง issue #11 (คะแนนแบบใหม่) จาก `reports/compare_v1_v3_v4.md` · `v2` ดู `reports/compare_v1_v2_v3.md` (คะแนนแบบเดิม) · `v3`/`v4` มี Sharpe ใกล้ 60/40 ด้วย drawdown ราว ¼ แต่ CAGR ต่ำกว่ามากเพราะลงทุนน้อยกว่า ทุก config **ยังแพ้ 60/40 ด้าน CAGR** ตัวเลขล่าสุดอยู่ใน `reports/` (ตัวเลข V3 walk-forward เดิม Sharpe 1.06 มาจาก backtest ที่เห็นข้อมูลล่วงหน้า เลิกอ้างแล้ว)
 
 ---
 
