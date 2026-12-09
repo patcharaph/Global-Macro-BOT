@@ -19,198 +19,198 @@
     "start": "2010-01-15",
     "end": "2026-06-05",
     "strategy": {
-      "cagr_pct": 5.504059096182612,
-      "sharpe": 0.7987406562742665,
-      "max_dd_pct": 10.873484993578785,
-      "hit_rate_pct": 58.87850467289719,
+      "cagr_pct": 5.387659072145667,
+      "sharpe": 0.780874705045465,
+      "max_dd_pct": 12.166963018355192,
+      "hit_rate_pct": 59.112149532710276,
       "weeks": 856
     },
     "benchmark": {
-      "cagr_pct": 9.58887564545934,
-      "sharpe": 0.9562316220211058,
-      "max_dd_pct": 21.298364790197745,
+      "cagr_pct": 9.588878017924095,
+      "sharpe": 0.9562319160619791,
+      "max_dd_pct": 21.29838084902381,
       "hit_rate_pct": 59.4626168224299,
       "weeks": 856
     },
-    "turnover_one_way_per_year": 2.4368592898955974,
-    "cost_pct_per_year": 0.24368592898955976
+    "turnover_one_way_per_year": 2.4128705337682352,
+    "cost_pct_per_year": 0.24128705337682355
   },
   "holdout": {
     "start": "2026-06-12",
     "end": "2026-12-04",
     "strategy": {
-      "cagr_pct": -8.647605795172364,
-      "sharpe": -0.9806040974986998,
-      "max_dd_pct": 9.533516555100762,
-      "hit_rate_pct": 38.46153846153847,
+      "cagr_pct": -8.440123863489578,
+      "sharpe": -0.9441891836099345,
+      "max_dd_pct": 9.434631399484017,
+      "hit_rate_pct": 42.30769230769231,
       "weeks": 26
     },
     "benchmark": {
-      "cagr_pct": -1.1840725430395604,
-      "sharpe": -0.0655448250262798,
-      "max_dd_pct": 6.660886634055663,
+      "cagr_pct": -1.1840663750134817,
+      "sharpe": -0.06554419109069654,
+      "max_dd_pct": 6.6608836878937705,
       "hit_rate_pct": 50.0,
       "weeks": 26
     },
-    "turnover_one_way_per_year": 2.2085677673440016,
-    "cost_pct_per_year": 0.22085677673440016
+    "turnover_one_way_per_year": 2.16563004416416,
+    "cost_pct_per_year": 0.21656300441641602
   },
   "yearly_windows": [
     {
       "year": 2010,
-      "sharpe": 0.6112238273385,
-      "return_pct": 5.187440282084532,
-      "max_dd_pct": 6.0425291548038444,
-      "bench_return_pct": 9.88901167811358,
-      "bench_sharpe": 0.979229317424092
+      "sharpe": 0.5451590426126621,
+      "return_pct": 4.652457768116047,
+      "max_dd_pct": 6.804719005027293,
+      "bench_return_pct": 9.889034904471327,
+      "bench_sharpe": 0.9792312391936919
     },
     {
       "year": 2011,
-      "sharpe": 0.04773009204679614,
-      "return_pct": 0.03408453793016797,
-      "max_dd_pct": 6.692436626381692,
-      "bench_return_pct": 4.856452218706364,
-      "bench_sharpe": 0.4464893213681173
+      "sharpe": 0.028057457938028916,
+      "return_pct": -0.14191747201779403,
+      "max_dd_pct": 6.71072644247932,
+      "bench_return_pct": 4.856421531949229,
+      "bench_sharpe": 0.4464876140231586
     },
     {
       "year": 2012,
-      "sharpe": 0.3488297385261589,
-      "return_pct": 1.4376330343868426,
-      "max_dd_pct": 5.682908735609593,
-      "bench_return_pct": 10.132359002070812,
-      "bench_sharpe": 1.4984740990627172
+      "sharpe": 0.3503787316935279,
+      "return_pct": 1.4385541832803606,
+      "max_dd_pct": 5.444804561179028,
+      "bench_return_pct": 10.132386738629018,
+      "bench_sharpe": 1.4984820734034099
     },
     {
       "year": 2013,
-      "sharpe": 1.2951153086872889,
-      "return_pct": 7.413109568267284,
-      "max_dd_pct": 4.521403681012082,
-      "bench_return_pct": 18.293592128291337,
-      "bench_sharpe": 2.667386381620868
+      "sharpe": 1.377847403135415,
+      "return_pct": 7.749271861972606,
+      "max_dd_pct": 4.218829571394278,
+      "bench_return_pct": 18.29363796872727,
+      "bench_sharpe": 2.66739508162514
     },
     {
       "year": 2014,
-      "sharpe": 0.2985677864718701,
-      "return_pct": 1.6366129775984062,
-      "max_dd_pct": 5.238978237503322,
-      "bench_return_pct": 11.712871150248771,
-      "bench_sharpe": 1.7935448936506961
+      "sharpe": 0.3991467734093981,
+      "return_pct": 2.2617180060629405,
+      "max_dd_pct": 5.257265511888942,
+      "bench_return_pct": 11.712825546426142,
+      "bench_sharpe": 1.7935514134375354
     },
     {
       "year": 2015,
-      "sharpe": -0.5171595110953331,
-      "return_pct": -3.0763020443529965,
-      "max_dd_pct": 5.307044070003563,
-      "bench_return_pct": 0.8862901122700162,
-      "bench_sharpe": 0.1505115089946919
+      "sharpe": -0.4554141790496686,
+      "return_pct": -2.6434530706868076,
+      "max_dd_pct": 4.864297075978774,
+      "bench_return_pct": 0.8863158292993667,
+      "bench_sharpe": 0.1505156397601551
     },
     {
       "year": 2016,
-      "sharpe": 1.9539793424145269,
-      "return_pct": 9.29586500869608,
-      "max_dd_pct": 2.7869642116708837,
-      "bench_return_pct": 7.855550447645521,
-      "bench_sharpe": 1.1081517817483546
+      "sharpe": 1.8829946515640157,
+      "return_pct": 8.949576267577664,
+      "max_dd_pct": 2.7869533705128013,
+      "bench_return_pct": 7.855582749866463,
+      "bench_sharpe": 1.1081499807413289
     },
     {
       "year": 2017,
-      "sharpe": 4.248118889591631,
-      "return_pct": 19.951301711555082,
-      "max_dd_pct": 1.4853915724282185,
-      "bench_return_pct": 14.146734743971967,
-      "bench_sharpe": 4.186888343391163
+      "sharpe": 4.166487960556723,
+      "return_pct": 19.596940024079434,
+      "max_dd_pct": 1.485388827406453,
+      "bench_return_pct": 14.146715181256365,
+      "bench_sharpe": 4.1868849311789225
     },
     {
       "year": 2018,
-      "sharpe": -0.728663102652125,
-      "return_pct": -6.391700629258601,
-      "max_dd_pct": 10.676648590583838,
-      "bench_return_pct": -2.839424123345302,
-      "bench_sharpe": -0.21414450757507833
+      "sharpe": -0.7927421286161133,
+      "return_pct": -6.954185069139573,
+      "max_dd_pct": 11.211136849155423,
+      "bench_return_pct": -2.8394269323179344,
+      "bench_sharpe": -0.21414445640356683
     },
     {
       "year": 2019,
-      "sharpe": 2.5432304077557735,
-      "return_pct": 12.58952901092314,
-      "max_dd_pct": 1.8305093627908775,
-      "bench_return_pct": 22.937989482901177,
-      "bench_sharpe": 3.3888737802903433
+      "sharpe": 2.5645614295059667,
+      "return_pct": 12.662619375789564,
+      "max_dd_pct": 1.830507090141753,
+      "bench_return_pct": 22.937955124777787,
+      "bench_sharpe": 3.3888622999740186
     },
     {
       "year": 2020,
-      "sharpe": 0.11777132971732861,
-      "return_pct": 0.6655477259922771,
-      "max_dd_pct": 9.83503951518957,
-      "bench_return_pct": 14.302720522277678,
-      "bench_sharpe": 0.7470982866704691
+      "sharpe": 0.059763587301080605,
+      "return_pct": 0.11696121015278838,
+      "max_dd_pct": 10.19618890116486,
+      "bench_return_pct": 14.302765448733723,
+      "bench_sharpe": 0.7470988549774027
     },
     {
       "year": 2021,
-      "sharpe": 1.2837933249447369,
-      "return_pct": 10.686903389669244,
-      "max_dd_pct": 4.764278029502145,
-      "bench_return_pct": 16.184383296281602,
-      "bench_sharpe": 2.010641582684266
+      "sharpe": 1.3023840953061134,
+      "return_pct": 10.718395109657862,
+      "max_dd_pct": 4.727789458330878,
+      "bench_return_pct": 16.184342282616203,
+      "bench_sharpe": 2.010642416358302
     },
     {
       "year": 2022,
-      "sharpe": -0.6038811039558935,
-      "return_pct": -5.237198621991446,
-      "max_dd_pct": 10.873484993578819,
-      "bench_return_pct": -15.702065740532788,
-      "bench_sharpe": -1.0459335765304658
+      "sharpe": -0.7485515969666074,
+      "return_pct": -6.434580981900351,
+      "max_dd_pct": 12.166963018355215,
+      "bench_return_pct": -15.702067786932716,
+      "bench_sharpe": -1.0459334859306284
     },
     {
       "year": 2023,
-      "sharpe": 0.7616404418667871,
-      "return_pct": 5.135828067567361,
-      "max_dd_pct": 4.518599753744413,
-      "bench_return_pct": 17.740145229001246,
-      "bench_sharpe": 1.7674281113388806
+      "sharpe": 0.774638246550472,
+      "return_pct": 5.200553465623403,
+      "max_dd_pct": 4.3497301685612495,
+      "bench_return_pct": 17.74014621113935,
+      "bench_sharpe": 1.7674252823666727
     },
     {
       "year": 2024,
-      "sharpe": 1.4523993227004073,
-      "return_pct": 9.888569837768602,
-      "max_dd_pct": 2.3056361085590282,
-      "bench_return_pct": 15.993478668153882,
-      "bench_sharpe": 1.8247067836732516
+      "sharpe": 1.5098368204997288,
+      "return_pct": 10.383480655586851,
+      "max_dd_pct": 2.3056338320835867,
+      "bench_return_pct": 15.993490481923377,
+      "bench_sharpe": 1.8247131408353474
     },
     {
       "year": 2025,
-      "sharpe": 2.539861795444405,
-      "return_pct": 19.08004288964309,
-      "max_dd_pct": 4.700555625139236,
-      "bench_return_pct": 13.901389423745037,
-      "bench_sharpe": 1.242771587853456
+      "sharpe": 2.5384158632587956,
+      "return_pct": 18.99871579346153,
+      "max_dd_pct": 4.7005552950678435,
+      "bench_return_pct": 13.901399394912461,
+      "bench_sharpe": 1.2427721975616741
     }
   ],
   "worst_year": {
     "year": 2018,
-    "sharpe": -0.728663102652125,
-    "return_pct": -6.391700629258601,
-    "max_dd_pct": 10.676648590583838,
-    "bench_return_pct": -2.839424123345302,
-    "bench_sharpe": -0.21414450757507833
+    "sharpe": -0.7927421286161133,
+    "return_pct": -6.954185069139573,
+    "max_dd_pct": 11.211136849155423,
+    "bench_return_pct": -2.8394269323179344,
+    "bench_sharpe": -0.21414445640356683
   },
   "overfitting": {
     "deflated_sharpe": {
-      "dsr": 0.9960404920364789,
-      "psr_vs_zero": 0.9990287746471818,
-      "sr0_per_period": 0.015848320792342788,
-      "n_trials": 216,
-      "trial_sr_std_per_period": 0.005679208385988003
+      "dsr": 0.9950674236819252,
+      "psr_vs_zero": 0.9987477000271098,
+      "sr0_per_period": 0.015843631183946213,
+      "n_trials": 262,
+      "trial_sr_std_per_period": 0.005554021942922125
     },
     "pbo": {
-      "pbo": 0.0902874902874903,
+      "pbo": 0.13535353535353536,
       "n_splits": 12870,
       "n_configs": 216,
-      "median_logit": 3.4011973816621563,
-      "mean_is_best_sr_per_period": 0.12465604490658941,
-      "mean_oos_of_is_best_sr_per_period": 0.11841326368717962
+      "median_logit": 3.030133700271323,
+      "mean_is_best_sr_per_period": 0.1248241786005479,
+      "mean_oos_of_is_best_sr_per_period": 0.11753501141370389
     },
     "trial_grid_size": 216,
-    "cumulative_trials_logged": 216,
+    "cumulative_trials_logged": 262,
     "note": "Trials before 2026-12 (V3 design, sweeps, lever tests) were not logged, so the true count is higher and DSR is optimistic."
   }
 }

@@ -19,8 +19,8 @@ import pandas as pd
 
 from flowmacro.portfolio.allocator import _INVESTABLE, compute_blended_weights
 from flowmacro.portfolio.core_tilt import core_tilt_weights
-from flowmacro.portfolio.momentum_filter import apply_momentum_filter
-from flowmacro.portfolio.vol_targeting import apply_vol_targeting
+from flowmacro.portfolio.momentum_filter import OVERLAYS, WEEKS_NEEDED, apply_trend_overlay
+from flowmacro.portfolio.vol_targeting import apply_risk_vol_targeting, apply_vol_targeting
 from flowmacro.regime.probabilities import compute_regime_probabilities
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs" / "strategy"
@@ -44,6 +44,17 @@ STRUCTURE_GRID: dict[str, tuple] = {
 }
 
 
+# Risk-layer knobs (issue #10). Defaults reproduce the pre-#10 behaviour.
+RISK_GRID: dict[str, tuple] = {
+    "trend_overlay": OVERLAYS,                 # dual (13W+26W, −50%) / sma10m / tsmom12m
+    "vol_scope":     ("portfolio", "risk"),    # scale everything, or risk assets only
+    "asset_band":    (0.0, 0.01, 0.02),        # per-asset no-trade band
+    "trade_rate":    (1.0, 0.5),               # share of the gap to target traded per week
+}
+RISK_DEFAULTS = {"trend_overlay": "dual", "vol_scope": "portfolio", "asset_band": 0.0,
+                 "trade_rate": 1.0, "dd_steps": []}
+
+
 @dataclass(frozen=True)
 class StrategyConfig:
     version: str
@@ -60,6 +71,12 @@ class StrategyConfig:
     tilt_budget: float = 0.30
     confidence: str = "margin"
     low_conf_cash: float = 0.10
+    # issue #10 — risk layer
+    trend_overlay: str = "dual"          # momentum_threshold is the dual rule's threshold; None = no overlay
+    vol_scope: str = "portfolio"
+    dd_steps: list = field(default_factory=list)   # [[drawdown, exposure], ...] e.g. [[0.10, 0.75], [0.15, 0.5]]
+    asset_band: float = 0.0
+    trade_rate: float = 1.0
     created: str = ""
     notes: str = ""
     extra: dict = field(default_factory=dict)
@@ -69,6 +86,7 @@ class StrategyConfig:
         if self.structure != "blend":
             out.update(structure=self.structure,
                        **{k: getattr(self, k) for k in (*STRUCTURE_GRID, "tilt_cap", "tilt_budget")})
+        out.update({k: getattr(self, k) for k, d in RISK_DEFAULTS.items() if getattr(self, k) != d})
         return out
 
     def validate(self) -> None:
@@ -81,6 +99,15 @@ class StrategyConfig:
             for k, allowed in STRUCTURE_GRID.items():
                 if getattr(self, k) not in allowed:
                     raise ValueError(f"{self.version}: {k}={getattr(self, k)!r} not in allowed {allowed}")
+        for k, allowed in RISK_GRID.items():
+            if getattr(self, k) not in allowed:
+                raise ValueError(f"{self.version}: {k}={getattr(self, k)!r} not in allowed {allowed}")
+        prev_dd, prev_x = 0.0, 1.0
+        for step in self.dd_steps:
+            dd, x = step
+            if not (prev_dd < dd < 1 and 0 <= x < prev_x):
+                raise ValueError(f"{self.version}: dd_steps must have rising drawdowns and falling exposure: {self.dd_steps}")
+            prev_dd, prev_x = dd, x
 
 
 def load(version: str, directory: Path = CONFIG_DIR) -> StrategyConfig:
@@ -132,17 +159,53 @@ def pre_filter_weights(cfg: StrategyConfig, probs: dict[str, float]) -> dict[str
     return compute_blended_weights(probs)
 
 
+def drawdown_exposure(cfg: StrategyConfig, drawdown: float | None) -> float:
+    """Exposure multiplier from the config's own drawdown off its lifetime high."""
+    x = 1.0
+    for dd, exposure in cfg.dd_steps:
+        if drawdown is not None and drawdown >= dd:
+            x = exposure
+    return x
+
+
+def _scale_risk(w: dict[str, float], factor: float) -> dict[str, float]:
+    if factor >= 1.0:
+        return w
+    out = {a: (v * factor if a != "Cash" else v) for a, v in w.items()}
+    out["Cash"] = out.get("Cash", 0.0) + sum(v for a, v in w.items() if a != "Cash") * (1 - factor)
+    return out
+
+
+def _partial_rebalance(cfg: StrategyConfig, w: dict[str, float], held: dict[str, float]) -> dict[str, float]:
+    """Per-asset no-trade band, then move only trade_rate of the way to target."""
+    assets = (set(w) | set(held)) - {"Cash"}
+    out = {}
+    for a in assets:
+        t, h = w.get(a, 0.0), held.get(a, 0.0)
+        out[a] = h if abs(t - h) < cfg.asset_band else h + cfg.trade_rate * (t - h)
+    invested = sum(out.values())
+    if invested > 1.0:
+        out = {a: v / invested for a, v in out.items()}
+        invested = 1.0
+    out = {a: v for a, v in out.items() if v > 1e-9}
+    out["Cash"] = 1.0 - invested
+    return out
+
+
 def apply_config(
     cfg: StrategyConfig,
     probs: dict[str, float],
     price_history: pd.DataFrame | None,
     held: dict[str, float] | None = None,
+    drawdown: float | None = None,
 ) -> dict[str, float]:
     """Regime probabilities + weekly price history → final target weights.
 
     price_history: weekly closes up to and including the decision date.
     held: last week's target; kept unchanged if no asset moves more than
-    cfg.rebalance_band (hysteresis against churn).
+    cfg.rebalance_band (hysteresis against churn), otherwise traded toward
+    per cfg.asset_band / cfg.trade_rate.
+    drawdown: this config's drawdown from its lifetime high (for cfg.dd_steps).
     """
     w = pre_filter_weights(cfg, probs)
     if cfg.invested_fraction != _INVESTABLE:
@@ -152,20 +215,27 @@ def apply_config(
     if price_history is not None and not price_history.empty:
         ph = price_history[[c for c in price_history.columns if c in w]]
         if cfg.momentum_threshold is not None and ph.shape[1]:
-            w = apply_momentum_filter(w, ph, threshold=cfg.momentum_threshold)
+            w = apply_trend_overlay(w, ph, cfg.trend_overlay, threshold=cfg.momentum_threshold)
         if cfg.vol_target is not None and ph.shape[1]:
-            w = apply_vol_targeting(w, ph.pct_change().dropna(), target_vol=cfg.vol_target)
+            rets = ph.pct_change().dropna()
+            w = (apply_risk_vol_targeting(w, rets, target_vol=cfg.vol_target) if cfg.vol_scope == "risk"
+                 else apply_vol_targeting(w, rets, target_vol=cfg.vol_target))
+
+    w = _scale_risk(w, drawdown_exposure(cfg, drawdown))
 
     if held and cfg.rebalance_band > 0:
         assets = set(w) | set(held)
         if max(abs(w.get(a, 0.0) - held.get(a, 0.0)) for a in assets) <= cfg.rebalance_band:
             return dict(held)
+    if held and (cfg.asset_band > 0 or cfg.trade_rate < 1):
+        w = _partial_rebalance(cfg, w, held)
     return w
 
 
 # ── One decision function for live and backtest (issue #12) ──────────────────
 
-PRICE_LOOKBACK_WEEKS = 32   # weekly closes the momentum / vol filters look at
+PRICE_LOOKBACK_WEEKS = 60   # weekly closes the trend / vol filters look at (≥ max WEEKS_NEEDED)
+assert PRICE_LOOKBACK_WEEKS >= max(WEEKS_NEEDED.values()) + 2
 
 
 def weekly_price_history(daily_prices: pd.DataFrame, asof: pd.Timestamp) -> pd.DataFrame:
@@ -183,6 +253,7 @@ def decide(
     daily_prices: pd.DataFrame | None,
     asof,
     held: dict[str, float] | None = None,
+    drawdown: float | None = None,
 ) -> tuple[dict[str, float], dict[str, float]]:
     """(regime probabilities, final target weights) for one rebalance.
 
@@ -194,7 +265,7 @@ def decide(
     if daily_prices is not None and not daily_prices.empty:
         ph = weekly_price_history(daily_prices, asof)
         ph = ph if not ph.empty else None
-    return probs, apply_config(cfg, probs, ph, held=held)
+    return probs, apply_config(cfg, probs, ph, held=held, drawdown=drawdown)
 
 
 def grid(base: StrategyConfig) -> list[StrategyConfig]:

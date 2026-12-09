@@ -48,6 +48,19 @@ def stats(net: pd.Series) -> dict:
             "Hit rate %": m["hit_rate_pct"], "Weeks": m["weeks"]}
 
 
+def trading_stats(g: pd.DataFrame) -> dict:
+    """Turnover and cost actually paid by a config in the ledger (issue #10)."""
+    from flowmacro.portfolio.conventions import COST_PER_SIDE
+    from flowmacro.strategy.ledger import drawdown_from_values
+    from flowmacro.strategy.validation import annual_cost_pct, annual_turnover
+    cost = g["cost"].dropna()
+    return {
+        "Turnover ×/yr": annual_turnover(cost / COST_PER_SIDE) if len(cost) else float("nan"),
+        "Cost %/yr": annual_cost_pct(cost) if len(cost) else float("nan"),
+        "Drawdown now %": drawdown_from_values(list(g["value"])) * 100,
+    }
+
+
 # ── Configs ───────────────────────────────────────────────────────────────────
 reg = sc.registry()
 act = sc.active()
@@ -77,7 +90,7 @@ else:
         fig.add_trace(go.Scatter(x=g.index, y=g["value"], name=f"{ver} ({role})",
                                  line=dict(color=_NEON[k % len(_NEON)], width=2.5 if role == "live" else 1.5,
                                            dash=None if role == "live" else "dot")))
-        rows.append({"Series": f"{ver} ({role})", **stats(g["net_return"])})
+        rows.append({"Series": f"{ver} ({role})", **stats(g["net_return"]), **trading_stats(g)})
     live = ledger[ledger["role"] == "live"].set_index("run_date")
     for col, (name, color) in _BENCH.items():
         r = live[col].dropna()
@@ -89,6 +102,8 @@ else:
                       margin=dict(l=10, r=10, t=10, b=10))
     st.plotly_chart(fig, use_container_width=True)
     st.dataframe(pd.DataFrame(rows).set_index("Series").round(2), use_container_width=True)
+    st.caption(f"Turnover = one-way share of the portfolio traded per year; cost = {COST_LABEL}, "
+               "already deducted from net returns. Drawdown now = below the config's lifetime high.")
 
     st.markdown("**Hit rate by regime** (share of weeks with positive net return, by regime held)")
     hr = ledger.dropna(subset=["net_return"]).copy()

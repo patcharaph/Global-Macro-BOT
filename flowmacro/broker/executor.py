@@ -11,7 +11,8 @@ Flow:
 
 Safety guards:
   - Min order value: $10 (skip dust trades)
-  - Max single position: 45% of portfolio (hard cap)
+  - Max single position: 25% of portfolio (NEXTPLAN risk limit)
+  - "Cash" is the residual, never an order
   - Dry-run mode: log orders without submitting
 """
 from __future__ import annotations
@@ -23,7 +24,8 @@ from flowmacro.broker.base import BrokerBase, Order
 from flowmacro.broker.risk_guards import RiskGuardTripped, check_guards, record_value
 
 _MIN_ORDER_VALUE  = 10.0   # USD — skip trades smaller than this
-_MAX_WEIGHT_CAP   = 0.45   # hard cap per asset before sending to broker
+_MAX_WEIGHT_CAP   = 0.25   # hard cap per asset before sending to broker (NEXTPLAN: ≤ 25%)
+_NON_TRADABLE     = {"Cash", "CASH"}
 
 
 def _fetch_prices(tickers: list[str]) -> dict[str, float]:
@@ -75,6 +77,8 @@ def execute_rebalance(
     # ── 2. Cap weights ────────────────────────────────────────────────────────
     capped: dict[str, float] = {}
     for ticker, w in target_weights.items():
+        if ticker in _NON_TRADABLE:
+            continue
         if w > _MAX_WEIGHT_CAP:
             logger.warning(f"executor: {ticker} weight {w:.1%} capped at {_MAX_WEIGHT_CAP:.0%}")
             capped[ticker] = _MAX_WEIGHT_CAP
@@ -83,7 +87,7 @@ def execute_rebalance(
 
     # ── 3. Current positions ──────────────────────────────────────────────────
     current_values: dict[str, float] = {
-        p.ticker: p.market_value for p in snapshot.positions
+        p.ticker: p.market_value for p in snapshot.positions if p.ticker not in _NON_TRADABLE
     }
 
     # ── 4. Prices ─────────────────────────────────────────────────────────────

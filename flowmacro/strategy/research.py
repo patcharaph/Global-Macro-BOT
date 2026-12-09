@@ -93,32 +93,51 @@ def decisions(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> li
 def simulate(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> pd.DataFrame:
     """Net returns per holding period, indexed by the period's END execution date.
 
-    Columns: net, gross, cost, turnover, regime (held), bench (60/40 SPY/AGG).
+    Columns: net, gross, cost, turnover, regime (held), bench (60/40 SPY/AGG),
+    exposure (invested share held).
+
+    Decisions are made in time order so a config with dd_steps sees only its
+    own equity up to the last COMPLETED period: decision t's trade executes
+    after t, so the period ending at that execution is not known yet.
     """
-    decs = decisions(cfg, scores, px)
-    dates = pd.DatetimeIndex([d for d, _, _ in decs])
     # Execute only on US market days (BTC rows include weekends/holidays), and
     # value each asset at its latest close on or before that day — the same
     # rule paper trading's _price_on() uses. Without this, holiday weeks
     # silently earned 0%.
     market_days = px["SPY"].dropna().index if "SPY" in px.columns else px.dropna(how="all").index
-    execs = _execution_dates(dates, market_days)
-    px = px.ffill()
+    execs = _execution_dates(pd.DatetimeIndex(scores.index), market_days)
+    pxf = px.ffill()
     rows = []
-    prev_w = None
-    for (d0, w0, reg0), (d1, _, _) in zip(decs[:-1], decs[1:]):
-        if d0 not in execs.index or d1 not in execs.index:
-            continue
-        e0, e1 = execs[d0], execs[d1]
-        r = px.loc[e1] / px.loc[e0] - 1
-        gross = sum(v * float(r.get(a, np.nan)) for a, v in w0.items()
-                    if a != "Cash" and pd.notna(r.get(a, np.nan)))
-        to = turnover(prev_w, w0)
-        cost = turnover_cost(prev_w, w0)
-        bench = sum(v * float(r.get(a, 0.0)) for a, v in BENCHMARK_6040.items() if pd.notna(r.get(a, np.nan)))
-        rows.append((e1, (1 + gross) * (1 - cost) - 1, gross, cost, to, reg0, bench))
-        prev_w = w0
-    return pd.DataFrame(rows, columns=["date", "net", "gross", "cost", "turnover", "regime", "bench"]).set_index("date")
+    prev_w = None          # weights held going into the last decision
+    last = None            # (decision date, weights, regime) of the previous decision
+    equity, peak = 1.0, 1.0
+    logger.disable("flowmacro.portfolio")
+    warnings.simplefilter("ignore", FutureWarning)
+    try:
+        for t, row in scores.iterrows():
+            dd = 1 - equity / peak if cfg.dd_steps else None
+            probs, w = decide(cfg, row["growth_score"], row["inflation_score"], px, t,
+                              held=last[1] if last else None, drawdown=dd)
+            cur = (t, w, max(probs, key=probs.get))
+            if last is not None and last[0] in execs.index and t in execs.index:
+                d0, w0, reg0 = last
+                e0, e1 = execs[d0], execs[t]
+                r = pxf.loc[e1] / pxf.loc[e0] - 1
+                gross = sum(v * float(r.get(a, np.nan)) for a, v in w0.items()
+                            if a != "Cash" and pd.notna(r.get(a, np.nan)))
+                to = turnover(prev_w, w0)
+                cost = turnover_cost(prev_w, w0)
+                net = (1 + gross) * (1 - cost) - 1
+                bench = sum(v * float(r.get(a, 0.0)) for a, v in BENCHMARK_6040.items() if pd.notna(r.get(a, np.nan)))
+                exposure = sum(v for a, v in w0.items() if a != "Cash")
+                rows.append((e1, net, gross, cost, to, reg0, bench, exposure))
+                prev_w = w0
+                equity *= 1 + net
+                peak = max(peak, equity)
+            last = cur
+    finally:
+        logger.enable("flowmacro.portfolio")
+    return pd.DataFrame(rows, columns=["date", "net", "gross", "cost", "turnover", "regime", "bench", "exposure"]).set_index("date")
 
 
 def _sim_worker(args):

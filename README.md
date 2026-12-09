@@ -19,8 +19,9 @@ Personal position trading bot ที่ตรวจจับ macro regime แล
 ├── คำนวณ Growth Score + Inflation Score (0–100)
 ├── V3: Softmax regime probabilities (4 regimes)
 ├── V3: Blended allocation = Σ p_k × w_k (ทุก regime พร้อมกัน)
-├── V3: Momentum filter (cut assets ที่ return < 0 ใน 13W + 26W)
-├── V3: Vol targeting (scale to 10% annual portfolio vol)
+├── Trend overlay ต่อสินทรัพย์ (ตาม config: 13W+26W < −5% ตัดครึ่ง / 10-month SMA / 12-month TSMOM)
+├── Vol targeting 10% (ทั้งพอร์ต หรือเฉพาะหุ้น/คริปโต ตาม config)
+├── Drawdown control + no-trade band / partial rebalance (ตาม config)
 ├── ML shadow: XGBoost prediction (logging only — ไม่กระทบ Portfolio A)
 ├── Portfolio A: อัปเดต paper portfolio $3,000 (rule-based V3)
 ├── Portfolio B: คำนวณ virtual portfolio $3,000 (V3 + ML blend 30%)
@@ -62,17 +63,33 @@ w = w × (1 - low_conf_cash × (1 - c))      # ไม่มั่นใจ → �
 
 สกุลเงินฐาน: คำนวณทั้งหมดเป็น USD ยังไม่รวมผล USD/THB (ยังเปิดอยู่ใน issue #9)
 
+### ชั้นคุมความเสี่ยง (issue #10, config `v3` — shadow)
+
+ทุกตัวเลือกอยู่ใน `StrategyConfig` (`RISK_GRID`) ค่าเริ่มต้นเท่ากับพฤติกรรมเดิม
+
+| knob | ตัวเลือก |
+|---|---|
+| `trend_overlay` | `dual` (13W และ 26W < เกณฑ์ → ตัด 50%) · `sma10m` (ต่ำกว่า SMA 43 สัปดาห์ → ออกทั้งหมด, Faber) · `tsmom12m` (ผลตอบแทน 52 สัปดาห์ < 0 → ออก) · `momentum_threshold: null` = ปิด |
+| `vol_scope` | `portfolio` (ลดทุกสินทรัพย์) · `risk` (ลดเฉพาะหุ้น/คริปโต) |
+| `dd_steps` | เช่น `[[0.10, 0.75], [0.15, 0.5]]` = drawdown จากจุดสูงสุดตลอดอายุของ config ≥10% → ลงทุน 75% |
+| `asset_band`, `trade_rate` | ไม่ซื้อขายสินทรัพย์ที่เปลี่ยน < band · เทรดแค่ส่วนหนึ่งของระยะห่างถึงเป้า |
+
+ต้นทุน (0.1% round-trip) หักทั้งใน backtest, paper และ ledger อีเมลแสดง turnover/ต้นทุนรายสัปดาห์ หน้า Strategy Lab แสดง turnover/ปี, ต้นทุน/ปี และ drawdown ปัจจุบันต่อ config
+
+Live execution (IBKR): เพดาน 25% ต่อสินทรัพย์, ไม่ส่งออเดอร์ "Cash", risk guard ใช้ HWM ตลอดอายุและ **fail-closed** (อ่านประวัติไม่ได้ = ไม่เทรด)
+
 ## Backtest Results (official, point-in-time)
 
 จาก `scripts/backtest.py` / `scripts/compare_configs.py` (เส้นทางเดียวกับ live, ต้นทุน 0.1% round-trip) ช่วง 2010-01 → 2026-06 holdout ตั้งแต่ 2026-06-12 แยกไว้ ไม่ได้ใช้จูน
 
 | | CAGR | Sharpe | Max DD | turnover/ปี | holdout (26 สัปดาห์) |
 |---|---|---|---|---|---|
-| `v1` V3 blend (live) | 5.5% | 0.80 | 10.9% | 2.44× | −4.4% |
-| `v2` core + tilt (shadow) | 4.3% | 0.83 | 10.7% | 0.81× | −2.6% |
+| `v1` V3 blend (live) | 5.4% | 0.78 | 12.2% | 2.41× | −4.3% |
+| `v2` core + tilt (shadow) | 4.3% | 0.83 | 11.4% | 0.78× | −2.5% |
+| `v3` v2 + risk layer (shadow) | 3.8% | 0.96 | 5.1% | 0.72× | −1.5% |
 | 60/40 SPY/AGG | 9.6% | 0.96 | 21.3% | — | −0.6% |
 
-ทั้งสอง config **ยังแพ้ 60/40** ทั้ง CAGR และ Sharpe ได้เปรียบเฉพาะ drawdown ตัวเลขล่าสุดอยู่ใน `reports/` (ตัวเลข V3 walk-forward เดิม Sharpe 1.06 มาจาก backtest ที่เห็นข้อมูลล่วงหน้า เลิกอ้างแล้ว)
+`v3` มี Sharpe เท่า 60/40 ด้วย drawdown ราว ¼ แต่ CAGR ต่ำกว่ามากเพราะลงทุนน้อยกว่า ทุก config **ยังแพ้ 60/40 ด้าน CAGR** ตัวเลขล่าสุดอยู่ใน `reports/` (ตัวเลข V3 walk-forward เดิม Sharpe 1.06 มาจาก backtest ที่เห็นข้อมูลล่วงหน้า เลิกอ้างแล้ว)
 
 ---
 

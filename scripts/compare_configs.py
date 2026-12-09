@@ -8,7 +8,11 @@ Every config evaluated is appended to configs/strategy/trials.json.
 
 Writes reports/compare_<versions>.md and .json. Read-only on Supabase.
 
-Usage: python scripts/compare_configs.py v1 v2 [--sensitivity] [--workers 8]
+With --ablation, every named config is also run with ONE risk-layer knob
+changed at a time (issue #10): each trend overlay and no overlay, vol target
+on risk assets / off, drawdown steps, per-asset band, partial rebalance.
+
+Usage: python scripts/compare_configs.py v1 v2 [--sensitivity] [--ablation] [--workers 8]
 """
 from __future__ import annotations
 
@@ -56,10 +60,33 @@ def summary(res: pd.DataFrame) -> dict:
     }
 
 
+DD_STEPS = [[0.10, 0.75], [0.15, 0.5]]
+
+
+def ablations(c) -> list[tuple[str, dict]]:
+    """One risk knob changed at a time, relative to config c."""
+    out = []
+    thr = c.momentum_threshold if c.momentum_threshold is not None else -0.05
+    for ov in ("dual", "sma10m", "tsmom12m"):
+        if not (c.momentum_threshold is not None and c.trend_overlay == ov):
+            out.append((f"overlay={ov}", {"trend_overlay": ov, "momentum_threshold": thr}))
+    if c.momentum_threshold is not None:
+        out.append(("overlay=off", {"momentum_threshold": None}))
+    if c.vol_target is not None:
+        out.append(("vol=off", {"vol_target": None}))
+        other = "risk" if c.vol_scope == "portfolio" else "portfolio"
+        out.append((f"vol_scope={other}", {"vol_scope": other}))
+    out.append(("dd=off", {"dd_steps": []}) if c.dd_steps else ("dd=10/15", {"dd_steps": DD_STEPS}))
+    out.append(("band=0", {"asset_band": 0.0}) if c.asset_band else ("band=2pp", {"asset_band": 0.02}))
+    out.append(("trade_rate=1", {"trade_rate": 1.0}) if c.trade_rate < 1 else ("trade_rate=0.5", {"trade_rate": 0.5}))
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("versions", nargs="+")
     ap.add_argument("--sensitivity", action="store_true")
+    ap.add_argument("--ablation", action="store_true")
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
@@ -75,6 +102,10 @@ def main() -> None:
             if all(getattr(base, k) == v for k, v in kw.items()):
                 continue
             sens.append(replace(base, version=f"{base.version}~" + ",".join(f"{k}={v}" for k, v in kw.items()), **kw))
+
+    if args.ablation:
+        for c in configs:
+            sens += [replace(c, version=f"{c.version}~{label}", **kw) for label, kw in ablations(c)]
 
     scores = build_pit_scores()
     tickers = sorted({a for w in REGIME_WEIGHTS.values() for a in w} | set(DEFAULT_CORE) | set(BENCHMARK_6040))
@@ -112,15 +143,16 @@ def to_markdown(out: dict, main_v: list[str], sens_v: list[str], total: int) -> 
     L += [row(f"**{v}**", out[v]) for v in main_v]
     L.append(row(BENCHMARK_LABEL, first, "bench_pre", "bench_hold", extra=False))
     if sens_v:
-        L += ["", f"## Sensitivity of {next(v for v in main_v if out[v]['params'].get('structure') == 'core_tilt')} "
-                  "(structure knobs only; not used to choose)", "",
-              "| variant | pre CAGR % | Sharpe | MaxDD % | holdout return % |", "|---|---|---|---|---|"]
+        L += ["", "## Variants (one knob changed from the named config; not used to choose)", "",
+              "| config | change | pre CAGR % | Sharpe | MaxDD % | turnover ×/yr | cost %/yr | holdout return % |",
+              "|---|---|---|---|---|---|---|---|"]
         for v in sens_v:
             r = out[v]
             h = r["hold"]
             hr = ((1 + h["cagr_pct"] / 100) ** (h["weeks"] / 52) - 1) * 100
-            L.append(f"| {v.split('~', 1)[1]} | {r['pre']['cagr_pct']:.2f} | {r['pre']['sharpe']:.2f} | "
-                     f"{r['pre']['max_dd_pct']:.1f} | {hr:+.1f} |")
+            base_v, change = v.split("~", 1)
+            L.append(f"| {base_v} | {change} | {r['pre']['cagr_pct']:.2f} | {r['pre']['sharpe']:.2f} | "
+                     f"{r['pre']['max_dd_pct']:.1f} | {r['turnover']:.2f} | {r['cost_pct']:.2f} | {hr:+.1f} |")
     years = sorted(set().union(*(out[v]["years"] for v in main_v)))
     L += ["", "## Calendar years (pre-holdout, return %)", "",
           "| year | " + " | ".join(main_v) + " |", "|---|" + "---|" * len(main_v)]

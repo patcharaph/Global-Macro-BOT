@@ -48,6 +48,19 @@ _LIVE_TRADING   = _os.getenv("FLOWMACRO_LIVE_TRADING", "").lower() == "true"
 _LIVE_DRY_RUN   = _os.getenv("FLOWMACRO_DRY_RUN", "").lower() == "true"  # connect but don't submit
 
 
+
+def _config_drawdown(cfg) -> float | None:
+    """Ledger drawdown for configs with drawdown control. Fail-closed: if the
+    ledger cannot be read, assume the deepest step applies (issue #10)."""
+    if not cfg.dd_steps:
+        return None
+    try:
+        from flowmacro.strategy import ledger
+        return ledger.config_drawdown(cfg.version)
+    except Exception as exc:
+        logger.warning(f"drawdown control: ledger unreadable for {cfg.version} ({exc}) — using deepest step")
+        return 1.0
+
 def _previous_regime() -> str | None:
     """Read last stored regime from Supabase. Returns regime name or None."""
     try:
@@ -211,10 +224,14 @@ def run() -> None:
             returns_df = price_history.pct_change().dropna()
         else:
             logger.warning("No price history available — skipping momentum filter and vol targeting")
+        _dd_live = _config_drawdown(_cfg)
         _, blended_weights = strategy_config.decide(
             _cfg, growth, inflation, daily_prices, pd.Timestamp(date.today()),
-            held=_prev_weights or None,
+            held=_prev_weights or None, drawdown=_dd_live,
         )
+        from flowmacro.portfolio.conventions import COST_LABEL, turnover as _turnover, turnover_cost as _tcost
+        _live_turnover = _turnover(_prev_weights or None, blended_weights)
+        _live_cost = _tcost(_prev_weights or None, blended_weights)
         logger.info(f"Final blended weights (post-filter): {blended_weights}")
 
         # V3 Step 6: Rebalance band check (informational for paper trading)
@@ -355,13 +372,15 @@ def run() -> None:
                 _sprev = ledger.last_row_before(_sc.version, date.today())
                 _, _sw = strategy_config.decide(
                     _sc, growth, inflation, daily_prices, pd.Timestamp(date.today()),
-                    held=(_sprev or {}).get("weights"),
+                    held=(_sprev or {}).get("weights"), drawdown=_config_drawdown(_sc),
                 )
                 _row = ledger.record(_sc.version, "shadow", date.today(), _sr, _sconf, _sw, _price_on)
                 _net = _row["net_return"]
                 _shadow_lines.append(
                     f"  {_sc.version}: {_sr} {_sconf:.0f}%  week "
                     + (f"{_net*100:+.2f}%" if _net is not None else "(first week)")
+                    + (f"  turnover {_turnover((_sprev or {}).get('weights'), _sw)*100:.1f}%"
+                       f" cost {_row['cost']*100:.2f}%" if _row.get("cost") is not None else "")
                 )
         except Exception as exc:
             logger.warning(f"Strategy ledger skipped: {exc}")
@@ -544,6 +563,11 @@ def run() -> None:
             f"Inflation Score: {inflation:.1f}\n"
             f"Reason:          {reason}\n"
             f"Strategy config: {_cfg.version}\n"
+            f"Turnover:        {_live_turnover*100:.1f}% of portfolio → est. cost {_live_cost*100:.3f}% "
+            f"({COST_LABEL})\n"
+            + (f"Drawdown ctrl:   {_dd_live*100:.1f}% below lifetime high → exposure ×"
+               f"{strategy_config.drawdown_exposure(_cfg, _dd_live):.2f}\n" if _cfg.dd_steps else "")
+            + f""
             f"{_shadow_section}"
             + "".join(f"\n{_s}\n" for _s in _core_tilt_sections)
             + f"\nRegime Probabilities (V3 blend):\n{probs_lines}\n"
