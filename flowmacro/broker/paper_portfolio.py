@@ -20,13 +20,14 @@ from loguru import logger
 
 from flowmacro.data.store import read_series, upsert_series
 from flowmacro.portfolio.allocator import get_weights, REGIME_WEIGHTS, compute_blended_weights
+from flowmacro.portfolio.conventions import COST_PER_SIDE, turnover_cost  # noqa: F401 (re-export)
 
 _VALUE_SERIES   = "paper_total_value"
 _VALUE_SERIES_B = "paper_total_value_b"
 _INITIAL_CASH   = 3_000.0  # USD — Portfolio A
 _INITIAL_CASH_B = 3_000.0  # USD — Portfolio B (same start for fair comparison)
-# 0.1% round-trip → 5 bps charged on each unit of weight bought or sold.
-_COST_PER_SIDE  = 0.0005
+# Costs live in flowmacro.portfolio.conventions (one definition for every page)
+_COST_PER_SIDE  = COST_PER_SIDE
 _REGIME_CODE  = {
     1: "GOLDILOCKS", 2: "REFLATION",
     3: "STAGFLATION", 4: "DEFLATION", 0: "TRANSITIONING",
@@ -49,19 +50,6 @@ def _price_on(ticker: str, on: date) -> float | None:
         return float(s.dropna().iloc[-1])
     except Exception:
         return None
-
-
-def turnover_cost(held: dict[str, float] | None, new: dict[str, float] | None) -> float:
-    """Fractional cost of moving from `held` to `new` weights.
-
-    Cash is the counterpart of every trade and is not itself charged.
-    Returns 0 when either side is unknown (first run / missing history).
-    """
-    if not held or not new:
-        return 0.0
-    assets = (set(held) | set(new)) - {"Cash"}
-    traded = sum(abs(new.get(a, 0.0) - held.get(a, 0.0)) for a in assets)
-    return _COST_PER_SIDE * traded
 
 
 def _blend_weight_sid(ticker: str) -> str:

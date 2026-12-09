@@ -31,7 +31,7 @@ _START_BACKTEST = "2010-01-01"
 _TICKERS = [
     "SPY", "QQQ", "IWM", "EFA", "EEM",
     "GLD", "SLV", "DBC", "USO",
-    "TLT", "IEF", "SHY", "UUP",
+    "TLT", "IEF", "SHY", "UUP", "AGG",
     # BTC-USD excluded: no clean ETF history before 2013; add when extending to post-2017
 ]
 

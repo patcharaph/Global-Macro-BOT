@@ -170,17 +170,18 @@ def run() -> None:
         blended_weights = compute_blended_weights(regime_probs)
         logger.info(f"Blended weights (pre-filter): {blended_weights}")
 
-        # V3 Steps 4–5: Momentum filter + vol targeting using 26W price history
-        _lookback_start = str(date.today() - timedelta(weeks=32))
+        # V3 Steps 4–5: daily closes for the momentum / vol filters
+        _lookback_start = str(date.today() - timedelta(weeks=strategy_config.PRICE_LOOKBACK_WEEKS))
         _all_blend_tickers = list(blended_weights.keys())
-        _price_frames: dict[str, pd.Series] = {}
+        _daily_frames: dict[str, pd.Series] = {}
         for _ticker in _all_blend_tickers:
             try:
                 _raw = read_series(_ticker, start=_lookback_start)
                 if not _raw.empty:
-                    _price_frames[_ticker] = _raw.resample("W").last().dropna()
+                    _daily_frames[_ticker] = _raw
             except Exception as _exc:
                 logger.warning(f"Price history for {_ticker} skipped: {_exc}")
+        daily_prices = pd.DataFrame(_daily_frames) if _daily_frames else None
 
         # Last week's final weights. end=yesterday excludes any row already
         # written by an earlier run today (e.g. a manual re-run) — mirrors the
@@ -199,14 +200,20 @@ def run() -> None:
         except Exception:
             pass
 
-        price_history = pd.DataFrame(_price_frames) if _price_frames else None
+        # The same decide() scripts/backtest.py replays week by week (issue #12):
+        # momentum filter, vol targeting, cash scale and rebalance band per config
+        _price_frames = daily_prices is not None
+        price_history = (
+            strategy_config.weekly_price_history(daily_prices, pd.Timestamp(date.today()))
+            if _price_frames else None
+        )
         if price_history is not None:
             returns_df = price_history.pct_change().dropna()
         else:
             logger.warning("No price history available — skipping momentum filter and vol targeting")
-        # Momentum filter, vol targeting, cash scale and rebalance band per config
-        blended_weights = strategy_config.apply_config(
-            _cfg, regime_probs, price_history, held=_prev_weights or None,
+        _, blended_weights = strategy_config.decide(
+            _cfg, growth, inflation, daily_prices, pd.Timestamp(date.today()),
+            held=_prev_weights or None,
         )
         logger.info(f"Final blended weights (post-filter): {blended_weights}")
 
@@ -336,8 +343,9 @@ def run() -> None:
                 _sp = strategy_config.regime_probs(_sc, growth, inflation)
                 _sr, _sconf = dominant_regime(_sp)
                 _sprev = ledger.last_row_before(_sc.version, date.today())
-                _sw = strategy_config.apply_config(
-                    _sc, _sp, price_history, held=(_sprev or {}).get("weights"),
+                _, _sw = strategy_config.decide(
+                    _sc, growth, inflation, daily_prices, pd.Timestamp(date.today()),
+                    held=(_sprev or {}).get("weights"),
                 )
                 _row = ledger.record(_sc.version, "shadow", date.today(), _sr, _sconf, _sw, _price_on)
                 _net = _row["net_return"]

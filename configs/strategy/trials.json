@@ -1,0 +1,8 @@
+{
+  "total": 216,
+  "runs": [
+    {"date": "2026-12-10", "script": "scripts/propose_config.py", "n": 216,
+     "note": "PARAM_GRID (weekly-close simulator, before issue #12 timing change)"}
+  ],
+  "unlogged": "V3 design (2026-06), sweep_ml_weight.py, test_levers.py, _compare_params.py and earlier tuning were not counted"
+}
