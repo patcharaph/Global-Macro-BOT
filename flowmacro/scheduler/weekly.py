@@ -292,7 +292,7 @@ def run() -> None:
         paper_summary = ""
         try:
             from flowmacro.broker.paper_portfolio import update as paper_update
-            paper_summary = paper_update(result.regime, date.today())
+            paper_summary = paper_update(result.regime, date.today(), new_weights=blended_weights)
             if paper_summary:
                 logger.info(f"Paper portfolio updated:\n{paper_summary}")
         except Exception as exc:
@@ -329,7 +329,11 @@ def run() -> None:
                     if not _pb_prev_series.empty else 3_000.0
                 )
 
-                _pb_value = compute_virtual_b_value(_pb_weights, date.today())
+                # Return over the past week is earned by LAST week's B weights;
+                # this week's weights only set the rebalance cost (issue #4).
+                _pb_value = compute_virtual_b_value(
+                    _prev_b_weights, date.today(), new_weights=_pb_weights,
+                )
                 _pb_return = (_pb_value - _pb_prev) / _pb_prev if _pb_prev > 0 else 0.0
 
                 upsert_paper_portfolio_ml(
