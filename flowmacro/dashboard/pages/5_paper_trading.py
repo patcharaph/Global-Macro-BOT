@@ -134,7 +134,7 @@ with c4:
     )
     if not regimes.empty:
         conf = float(regimes["confidence"].iloc[-1])
-        st.caption(f"Confidence: {conf:.1f}%")
+        st.caption(f"V3 dominant probability: {conf:.1f}% (rows before 2026-12 = V2 distance)")
 
 if weeks_tracked < 4:
     st.info(

@@ -7,7 +7,7 @@ from flowmacro.data.store import upsert_series, read_series
 from flowmacro.regime.indicators import INDICATORS, normalize
 from flowmacro.regime.scorer import compute_scores
 from flowmacro.regime.classifier import classify
-from flowmacro.regime.probabilities import compute_regime_probabilities
+from flowmacro.regime.probabilities import compute_regime_probabilities, dominant_regime
 from flowmacro.portfolio.allocator import REGIME_WEIGHTS, compute_blended_weights
 from flowmacro.portfolio.momentum_filter import apply_momentum_filter
 from flowmacro.portfolio.vol_targeting import apply_vol_targeting
@@ -32,10 +32,11 @@ _REGIME_CODE = {
 }
 _REGIME_NAME = {v: k for k, v in _REGIME_CODE.items()}
 
-_LOW_CONFIDENCE_THRESHOLD = 25.0  # was 60 — historical max confidence is 68.8, so 60
-                                   # fired on 99.3% of weeks regardless of regime change.
-                                   # 25 ~= p75-p80 of 854wk history → fires ~21% of weeks,
-                                   # comparable to natural regime-change frequency (~1/4.8wk).
+# Applies to the V3 dominant probability (%), the canonical confidence since
+# issue #5. 40% is where the dashboard's signal strength turns WEAK
+# ((p - 25) / 75 < 20%), so email, LINE and dashboard agree on "low".
+# (The old 25.0 threshold was for the V2 distance-from-centre figure.)
+_LOW_CONFIDENCE_THRESHOLD = 40.0
 _USE_ML_V2 = False   # flip to True after graduation + promote_model_v2.py
 
 # Live trading gate — set FLOWMACRO_LIVE_TRADING=true in GitHub Actions secrets to enable
@@ -137,14 +138,16 @@ def run() -> None:
         axis_scores = compute_scores(scores_df)
         growth    = float(axis_scores["growth_score"].iloc[0])
         inflation = float(axis_scores["inflation_score"].iloc[0])
-        result    = classify(growth, inflation)  # kept for ML comparison + dominant label
+        # V2 hard classifier: secondary diagnostic only (and ML shadow comparison)
+        result    = classify(growth, inflation)
 
-        # V3 Step 2: Softmax regime probabilities
+        # V3 Step 2: Softmax regime probabilities → canonical label (issue #5)
         regime_probs = compute_regime_probabilities(growth, inflation)
-        dominant_regime = max(regime_probs, key=lambda r: regime_probs[r])
+        regime, regime_conf = dominant_regime(regime_probs)
 
         logger.info(
-            f"Regime={result.regime} confidence={result.confidence:.1f}% "
+            f"Regime={regime} (V3 dominant {regime_conf:.1f}%) "
+            f"V2={result.regime} distance={result.confidence:.1f} "
             f"growth={growth:.1f} inflation={inflation:.1f} | "
             + " ".join(f"{r[:4]}={p:.2%}" for r, p in regime_probs.items())
         )
@@ -245,8 +248,12 @@ def run() -> None:
 
         # 5. Store regime data
         today_ts = pd.Timestamp(date.today())
-        upsert_series("regime_code",       pd.Series([float(_REGIME_CODE[result.regime])], index=[today_ts]))
-        upsert_series("regime_confidence", pd.Series([result.confidence], index=[today_ts]))
+        # regime_code / regime_confidence = V3 dominant label + probability %
+        # from 2026-12 (issue #5); earlier rows hold the V2 classifier values.
+        upsert_series("regime_code",       pd.Series([float(_REGIME_CODE[regime])], index=[today_ts]))
+        upsert_series("regime_confidence", pd.Series([regime_conf], index=[today_ts]))
+        upsert_series("regime_v2_code",    pd.Series([float(_REGIME_CODE[result.regime])], index=[today_ts]))
+        upsert_series("regime_v2_distance", pd.Series([result.confidence], index=[today_ts]))
         upsert_series("growth_score",      pd.Series([growth], index=[today_ts]))
         upsert_series("inflation_score",   pd.Series([inflation], index=[today_ts]))
 
@@ -263,7 +270,7 @@ def run() -> None:
         # 5c. Write to regime_history (queryable history table, one row per week)
         from flowmacro.data.store import upsert_regime_history
         upsert_regime_history(
-            str(date.today()), result.regime, result.confidence, growth, inflation
+            str(date.today()), regime, regime_conf, growth, inflation
         )
 
         # 5d. Shadow ML prediction (does not affect portfolio — logging only)
@@ -274,6 +281,8 @@ def run() -> None:
             from flowmacro.data.store import upsert_ml_regime_history
             ml_features = {**normalized_latest, "growth_score": growth, "inflation_score": inflation}
             ml_regime, ml_confidence = predict_ml(ml_features)
+            # ML graduation tracks agreement with the V2 rule-based classifier
+            # it was benchmarked against; unchanged by issue #5.
             agrees = ml_regime == result.regime
             upsert_ml_regime_history(str(date.today()), ml_regime, ml_confidence, result.regime)
             logger.info(
@@ -292,7 +301,7 @@ def run() -> None:
         paper_summary = ""
         try:
             from flowmacro.broker.paper_portfolio import update as paper_update
-            paper_summary = paper_update(result.regime, date.today(), new_weights=blended_weights)
+            paper_summary = paper_update(regime, date.today(), new_weights=blended_weights)
             if paper_summary:
                 logger.info(f"Paper portfolio updated:\n{paper_summary}")
         except Exception as exc:
@@ -410,14 +419,14 @@ def run() -> None:
         #    should_send=True (regime changed / low confidence / first run) -> tagged ALERT.
         #    should_send=False (routine, no change)                          -> tagged Update.
         previous = _previous_regime()
-        should_send, reason = _should_alert(result.regime, result.confidence, previous)
+        should_send, reason = _should_alert(regime, regime_conf, previous)
         _tag = "ALERT" if should_send else "Update"
 
         # 7. Generate AI thesis
         thesis_body = ""
         try:
             from flowmacro.thesis.generator import generate_thesis, save_thesis
-            thesis = generate_thesis(result.regime, result.confidence, growth, inflation)
+            thesis = generate_thesis(regime, regime_conf, growth, inflation)
             save_thesis(thesis)
             thesis_body = (
                 f"\n\n{'─'*40}\n"
@@ -464,9 +473,10 @@ def run() -> None:
 
         body = (
             f"Date:            {date.today()}\n"
-            f"Regime:          {result.regime}\n"
+            f"Regime:          {regime}  (V3 dominant — drives the allocation)\n"
             f"Previous:        {prev_str}\n"
-            f"Confidence:      {result.confidence:.1f}%\n"
+            f"V3 dominant probability: {regime_conf:.1f}%\n"
+            f"V2 classifier:   {result.regime}  (distance from centre {result.confidence:.1f} / 100)\n"
             f"Growth Score:    {growth:.1f}\n"
             f"Inflation Score: {inflation:.1f}\n"
             f"Reason:          {reason}\n"
@@ -479,7 +489,7 @@ def run() -> None:
             f"{paper_section}"
             f"{_exec_section}"
         )
-        _subject = f"[{_tag}] Regime: {result.regime} ({result.confidence:.0f}%)  [{top2_str}]"
+        _subject = f"[{_tag}] Regime: {regime} ({regime_conf:.0f}%)  [{top2_str}]"
         send_alert(_subject, body)
         logger.info(f"Weekly email sent [{_tag}]: {reason}")
 
