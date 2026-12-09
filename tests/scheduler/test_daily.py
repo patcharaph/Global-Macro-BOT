@@ -32,6 +32,7 @@ def test_run_writes_fresh_derived_values(monkeypatch):
     monkeypatch.setattr(daily, "read_series", lambda sid, start, end=None: history.get(sid, pd.Series(dtype=float)))
     written: dict[str, pd.Series] = {}
     monkeypatch.setattr(daily, "upsert_series", lambda sid, s: written.__setitem__(sid, s))
+    monkeypatch.setattr(daily.snapshot, "write_from_store", lambda job: "skipped")
     monkeypatch.setattr("flowmacro.data.sources.binance.fetch_btc_price",
                         lambda start: pd.Series(dtype=float), raising=False)
 

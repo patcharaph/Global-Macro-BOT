@@ -5,6 +5,9 @@ on:
     - cron: "0 1 * * *"   # 08:00 Bangkok (UTC+7)
   workflow_dispatch:        # manual trigger
 
+permissions:
+  contents: write           # commit public/latest.json (issue #6)
+
 jobs:
   daily:
     runs-on: ubuntu-latest
@@ -28,3 +31,14 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GMAIL_RECIPIENT:    ${{ secrets.GMAIL_RECIPIENT }}
         run: python -m flowmacro.scheduler.daily
+
+      - name: Commit public snapshot
+        if: success()
+        run: |
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add public/latest.json || exit 0
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: public snapshot ${{ github.run_id }}"
+          git pull --rebase -X theirs -q || true
+          git push || true

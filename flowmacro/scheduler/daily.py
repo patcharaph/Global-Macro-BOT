@@ -4,6 +4,7 @@ import pandas as pd
 from loguru import logger
 from flowmacro.data.sources.prices import fetch_prices
 from flowmacro.data.store import read_series, upsert_series
+from flowmacro.export import snapshot
 
 _PRICE_TICKERS = [
     "SPY", "QQQ", "IWM", "EFA", "EEM", "FXI", "EWJ",
@@ -133,6 +134,12 @@ def run() -> None:
         logger.info(f"BTC-USD: {len(btc)} rows upserted")
     except Exception as exc:
         logger.warning(f"BTC fetch skipped: {exc}")
+
+    # ── 6. Public freshness snapshot (committed by the workflow, issue #6) ───────
+    try:
+        logger.info(f"Wrote {snapshot.write_from_store('daily')}")
+    except Exception as exc:
+        logger.warning(f"Public snapshot skipped: {exc}")
 
     logger.info("Daily job: done")
 

@@ -496,6 +496,13 @@ def run() -> None:
         from flowmacro.alerts.line import send_line
         send_line(f"{_subject}\n\n{body}")
 
+        # Public freshness snapshot (committed by the workflow, issue #6)
+        try:
+            from flowmacro.export.snapshot import write_from_store
+            logger.info(f"Wrote {write_from_store('weekly')}")
+        except Exception as exc:
+            logger.warning(f"Public snapshot skipped: {exc}")
+
         logger.info("Weekly job: done")
 
     except Exception as exc:
