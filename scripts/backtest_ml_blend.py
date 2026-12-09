@@ -11,8 +11,10 @@ Pipeline:
 
 Caveats:
   - XGBoost model trained on NBER 2000–2024 → partial in-sample overlap
-  - Slow-release FRED series (IPMAN, UNRATE, GDP) are forward-filled; same lag
-    assumption as the live weekly job
+  - Each indicator is shifted to its publication date before forward-fill
+    (flowmacro.data.point_in_time fixed lags). Values are FRED's latest
+    vintage, so revisions remain; scripts/backtest_v3.py uses ALFRED first
+    releases when pit_* series are stored.
   - COT data from 2010 → 5Y rolling window warm-up 2010–2015 → OOS from 2020
 
 Usage: python scripts/backtest_ml_blend.py
@@ -34,6 +36,7 @@ import yfinance as yf
 from loguru import logger
 
 from flowmacro.data.sources.fred import fetch_series
+from flowmacro.data.point_in_time import lag_days, shift_to_available
 from flowmacro.data.sources.cot import fetch_cot_net
 from flowmacro.regime.indicators import INDICATORS, normalize
 from flowmacro.regime.scorer import compute_scores
@@ -158,7 +161,9 @@ def main() -> None:
         if raw is None or raw.empty:
             logger.warning(f"  {ind.name}: no data — will be NaN")
             continue
-        daily = raw.resample("D").ffill()
+        # Point-in-time: value usable only from its publication date (issue #7).
+        # Direct FRED downloads carry no vintages, so the fixed fallback lags apply.
+        daily = shift_to_available(raw, lag_days(ind.series_id)).resample("D").ffill()
         normed = normalize(daily, ind, window_years=5)
         weekly = normed.resample("W-FRI").last().rename(ind.name)
         norm_weekly_frames.append(weekly)

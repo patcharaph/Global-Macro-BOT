@@ -20,6 +20,7 @@ import pandas as pd
 from loguru import logger
 
 from flowmacro.data.store import read_series
+from flowmacro.data.point_in_time import read_point_in_time
 from flowmacro.regime.indicators import INDICATORS, normalize
 
 # ── NBER ground-truth episode overrides ──────────────────────────────────────
@@ -53,7 +54,7 @@ def build_feature_matrix() -> pd.DataFrame:
     normalized: dict[str, pd.Series] = {}
     for ind in INDICATORS:
         try:
-            raw = read_series(ind.series_id, start=_START_WARMUP)
+            raw = read_point_in_time(ind.series_id, start=_START_WARMUP)
             if raw.empty:
                 logger.warning(f"  {ind.name} ({ind.series_id}): empty — skipped")
                 continue

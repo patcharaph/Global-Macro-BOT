@@ -16,6 +16,7 @@ import pandas as pd
 from loguru import logger
 
 from flowmacro.data.store import read_series, upsert_regime_history
+from flowmacro.data.point_in_time import read_point_in_time
 from flowmacro.regime.indicators import INDICATORS, normalize
 from flowmacro.regime.scorer import compute_scores
 from flowmacro.regime.classifier import classify_series
@@ -30,7 +31,7 @@ def build_full_history() -> pd.DataFrame:
 
     for ind in INDICATORS:
         try:
-            raw = read_series(ind.series_id, start=_START_WARMUP)
+            raw = read_point_in_time(ind.series_id, start=_START_WARMUP)
             if raw.empty:
                 logger.warning(f"No data for {ind.name} ({ind.series_id}) — skipped")
                 continue

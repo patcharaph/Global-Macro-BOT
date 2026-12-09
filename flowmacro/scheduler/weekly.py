@@ -4,6 +4,7 @@ import pandas as pd
 from loguru import logger
 from flowmacro.data.sources.fred import fetch_series
 from flowmacro.data.store import upsert_series, read_series
+from flowmacro.data.point_in_time import fetch_and_store_vintages, read_point_in_time
 from flowmacro.regime.indicators import INDICATORS, normalize
 from flowmacro.regime.scorer import compute_scores
 from flowmacro.regime.classifier import classify
@@ -106,17 +107,25 @@ def run() -> None:
             except Exception as exc:
                 logger.warning(f"COT {cot_id} skipped: {exc}")
 
+        # 2c. ALFRED first releases (pit_* series) for revised monthly/quarterly
+        #     FRED data, so values are dated by publication, not observation (#7)
+        try:
+            logger.info(f"ALFRED vintages stored: {fetch_and_store_vintages()}")
+        except Exception as exc:
+            logger.warning(f"ALFRED vintages skipped: {exc}")
+
         # Compute CPI YoY (% change from 12 months ago)
         cpi_raw = read_series("CPIAUCSL", start="2004-01-01")
         if not cpi_raw.empty:
             cpi_yoy = cpi_raw.pct_change(12) * 100
             upsert_series("cpi_yoy", cpi_yoy.dropna())
 
-        # 3. Read indicators from Supabase, resample to daily, compute current percentile
+        # 3. Read indicators point-in-time (indexed by publication date, same as
+        #    the backtests), resample to daily, compute current percentile
         normalized_latest: dict[str, float] = {}
         for ind in INDICATORS:
             try:
-                raw = read_series(ind.series_id, start=_START_COMPUTE)
+                raw = read_point_in_time(ind.series_id, start=_START_COMPUTE)
                 if raw.empty:
                     logger.warning(f"No data for {ind.name} ({ind.series_id})")
                     continue

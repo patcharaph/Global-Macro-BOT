@@ -20,6 +20,7 @@ import matplotlib.patches as mpatches
 from loguru import logger
 
 from flowmacro.data.store import read_series
+from flowmacro.data.point_in_time import read_point_in_time
 from flowmacro.regime.indicators import INDICATORS, normalize
 from flowmacro.regime.scorer import compute_scores
 from flowmacro.regime.classifier import classify_series
@@ -62,7 +63,7 @@ def _load_indicators() -> pd.DataFrame:
     normalized: dict[str, pd.Series] = {}
     for ind in INDICATORS:
         try:
-            raw = read_series(ind.series_id, start=_START)
+            raw = read_point_in_time(ind.series_id, start=_START)
             if raw.empty:
                 logger.warning(f"No data: {ind.name} ({ind.series_id})")
                 continue
