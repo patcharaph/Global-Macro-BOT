@@ -13,6 +13,7 @@ from flowmacro.portfolio.allocator import REGIME_WEIGHTS, compute_blended_weight
 from flowmacro.portfolio.momentum_filter import apply_momentum_filter
 from flowmacro.portfolio.vol_targeting import apply_vol_targeting
 from flowmacro.portfolio.rebalance import needs_rebalance, compute_trades
+from flowmacro.strategy import config as strategy_config
 
 _FRED_SERIES = [
     "T10Y2Y", "BAA10Y", "T5YIE", "ICSA",
@@ -150,8 +151,12 @@ def run() -> None:
         # V2 hard classifier: secondary diagnostic only (and ML shadow comparison)
         result    = classify(growth, inflation)
 
+        # Active strategy config (versioned, issue #8) sets every tunable knob
+        _cfg = strategy_config.active()
+        logger.info(f"Strategy config: {_cfg.version} {_cfg.params()}")
+
         # V3 Step 2: Softmax regime probabilities → canonical label (issue #5)
-        regime_probs = compute_regime_probabilities(growth, inflation)
+        regime_probs = strategy_config.regime_probs(_cfg, growth, inflation)
         regime, regime_conf = dominant_regime(regime_probs)
 
         logger.info(
@@ -177,18 +182,8 @@ def run() -> None:
             except Exception as _exc:
                 logger.warning(f"Price history for {_ticker} skipped: {_exc}")
 
-        if _price_frames:
-            price_history = pd.DataFrame(_price_frames)
-            returns_df = price_history.pct_change().dropna()
-            blended_weights = apply_momentum_filter(blended_weights, price_history)
-            blended_weights = apply_vol_targeting(blended_weights, returns_df)
-            logger.info(f"Final blended weights (post-filter): {blended_weights}")
-        else:
-            logger.warning("No price history available — skipping momentum filter and vol targeting")
-
-        # V3 Step 6: Rebalance band check (informational for paper trading)
-        # end=yesterday excludes any row already written by an earlier run today
-        # (e.g. a manual re-run after the scheduled one) — mirrors the same
+        # Last week's final weights. end=yesterday excludes any row already
+        # written by an earlier run today (e.g. a manual re-run) — mirrors the
         # guard read_last_portfolio_b_weights() applies for Portfolio B.
         _prev_weights: dict[str, float] = {}
         try:
@@ -203,6 +198,19 @@ def run() -> None:
                     _prev_weights[_asset] = float(_s.dropna().iloc[-1])
         except Exception:
             pass
+
+        price_history = pd.DataFrame(_price_frames) if _price_frames else None
+        if price_history is not None:
+            returns_df = price_history.pct_change().dropna()
+        else:
+            logger.warning("No price history available — skipping momentum filter and vol targeting")
+        # Momentum filter, vol targeting, cash scale and rebalance band per config
+        blended_weights = strategy_config.apply_config(
+            _cfg, regime_probs, price_history, held=_prev_weights or None,
+        )
+        logger.info(f"Final blended weights (post-filter): {blended_weights}")
+
+        # V3 Step 6: Rebalance band check (informational for paper trading)
 
         if _prev_weights:
             _should_rebal = needs_rebalance(_prev_weights, blended_weights)
@@ -315,6 +323,30 @@ def run() -> None:
                 logger.info(f"Paper portfolio updated:\n{paper_summary}")
         except Exception as exc:
             logger.warning(f"Paper portfolio update skipped: {exc}")
+
+        # 5g. Strategy ledger (issue #8): live config + every shadow config,
+        #     same return/cost/benchmark accounting, one row each per week
+        _shadow_lines: list[str] = []
+        try:
+            from flowmacro.strategy import ledger
+            from flowmacro.broker.paper_portfolio import _price_on
+            ledger.record(_cfg.version, "live", date.today(), regime, regime_conf,
+                          blended_weights, _price_on)
+            for _sc in strategy_config.shadows():
+                _sp = strategy_config.regime_probs(_sc, growth, inflation)
+                _sr, _sconf = dominant_regime(_sp)
+                _sprev = ledger.last_row_before(_sc.version, date.today())
+                _sw = strategy_config.apply_config(
+                    _sc, _sp, price_history, held=(_sprev or {}).get("weights"),
+                )
+                _row = ledger.record(_sc.version, "shadow", date.today(), _sr, _sconf, _sw, _price_on)
+                _net = _row["net_return"]
+                _shadow_lines.append(
+                    f"  {_sc.version}: {_sr} {_sconf:.0f}%  week "
+                    + (f"{_net*100:+.2f}%" if _net is not None else "(first week)")
+                )
+        except Exception as exc:
+            logger.warning(f"Strategy ledger skipped: {exc}")
 
         # Step 6B: Portfolio B (ML-assisted) — virtual only, no live trades
         _pb_weights_final: dict[str, float] | None = None
@@ -480,6 +512,10 @@ def run() -> None:
             prev_b=_prev_b_weights,
         )
 
+        _shadow_section = (
+            "Shadow configs (paper only):\n" + "\n".join(_shadow_lines) + "\n"
+            if _shadow_lines else ""
+        )
         body = (
             f"Date:            {date.today()}\n"
             f"Regime:          {regime}  (V3 dominant — drives the allocation)\n"
@@ -489,6 +525,8 @@ def run() -> None:
             f"Growth Score:    {growth:.1f}\n"
             f"Inflation Score: {inflation:.1f}\n"
             f"Reason:          {reason}\n"
+            f"Strategy config: {_cfg.version}\n"
+            f"{_shadow_section}"
             f"\nRegime Probabilities (V3 blend):\n{probs_lines}\n"
             f"Top 2: {top2_str}\n"
             f"\n{alloc_section}\n"

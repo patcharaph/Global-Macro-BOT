@@ -274,7 +274,9 @@ st.info(
     "| Conservative   |  0.7   |  ~10%/ปี               |\n"
     "| Base case      |  1.0   |  ~14%/ปี               |\n"
     "| Good case      |  1.3   |  ~17%/ปี               |\n\n"
-    "MaxDD คาดหวัง ≤ 12%  •  ตัวเลขจาก V3 OOS mean Sharpe = 1.06, mean MaxDD = 8.8%"
+    "MaxDD คาดหวัง ≤ 12%  •  ตัวเลขจาก V3 OOS mean Sharpe = 1.06, mean MaxDD = 8.8%\n\n"
+    "⚠️ ตัวเลขชุดนี้มาจาก backtest ก่อนแก้ look-ahead (issue #7) — ผลแบบ point-in-time "
+    "และการเทียบกับผล paper จริงดูที่หน้า **Strategy Lab**"
 )
 
 st.caption(
