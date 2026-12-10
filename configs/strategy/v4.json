@@ -1,0 +1,42 @@
+{
+  "version": "v4",
+  "tau": 3.5,
+  "momentum_threshold": -0.05,
+  "vol_target": 0.1,
+  "invested_fraction": 0.8,
+  "rebalance_band": 0.0,
+  "structure": "core_tilt",
+  "core": {
+    "SPY": 0.16,
+    "EFA": 0.06,
+    "EEM": 0.04,
+    "IEF": 0.14,
+    "TLT": 0.1,
+    "SHY": 0.06,
+    "GLD": 0.14,
+    "DBC": 0.1
+  },
+  "tilt_scale": 0.35,
+  "tilt_cap": 0.07,
+  "tilt_budget": 0.3,
+  "confidence": "margin",
+  "low_conf_cash": 0.1,
+  "trend_overlay": "sma10m",
+  "vol_scope": "risk",
+  "dd_steps": [
+    [
+      0.1,
+      0.75
+    ],
+    [
+      0.15,
+      0.5
+    ]
+  ],
+  "asset_band": 0.02,
+  "trade_rate": 0.5,
+  "prob_smoothing": 0,
+  "created": "2026-12-10",
+  "notes": "Issue #11: v3 with tau chosen by probability calibration (scripts/calibrate_regime.py, pre-holdout Brier vs revised-data regime; least extreme tau within 1% of the best), not by backtest returns. tau 20 was underconfident: stated 40-50% came true 90% of the time. EMA smoothing off: it worsened calibration at every tau.",
+  "extra": {}
+}

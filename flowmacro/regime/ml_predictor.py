@@ -87,7 +87,7 @@ def predict_ml_v2(feature_scores: dict[str, float]) -> tuple[str, float]:
     features  = artifact["features"]
     decode    = artifact["decode"]
 
-    row = {f: feature_scores.get(f, float("nan")) for f in features}
+    row = {f: _feature(feature_scores, f) for f in features}
     X   = pd.DataFrame([row])
 
     proba      = model.predict_proba(X)[0]
@@ -97,6 +97,18 @@ def predict_ml_v2(feature_scores: dict[str, float]) -> tuple[str, float]:
     confidence = (sorted_p[0] - sorted_p[1]) * 100
 
     return regime, round(confidence, 2)
+
+
+# Models trained before issue #11 use old indicator names. IPMAN was called
+# "ism_pmi" but is Industrial Production; map the old feature to the new name.
+LEGACY_FEATURE_ALIASES = {"ism_pmi": "industrial_production"}
+
+
+def _feature(scores: dict[str, float], name: str) -> float:
+    if name in scores:
+        return scores[name]
+    alias = LEGACY_FEATURE_ALIASES.get(name)
+    return scores.get(alias, float("nan")) if alias else float("nan")
 
 
 def predict_ml(feature_scores: dict[str, float]) -> tuple[str, float]:
@@ -112,7 +124,7 @@ def predict_ml(feature_scores: dict[str, float]) -> tuple[str, float]:
     features  = artifact["features"]
     decode    = artifact["decode"]
 
-    row = {f: feature_scores.get(f, float("nan")) for f in features}
+    row = {f: _feature(feature_scores, f) for f in features}
     X   = pd.DataFrame([row])
 
     proba      = model.predict_proba(X)[0]

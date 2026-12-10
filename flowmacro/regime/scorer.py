@@ -24,8 +24,10 @@ def compute_scores(normalized: pd.DataFrame) -> pd.DataFrame:
             result[f"{axis}_score"] = float("nan")
             continue
 
-        total_weight = sum(TIER_WEIGHTS[t] for t in tier_means)
-        score = sum(TIER_WEIGHTS[t] * s for t, s in tier_means.items()) / total_weight
-        result[f"{axis}_score"] = score
+        # Per row, re-weight over the tiers that have a value (a tier can be
+        # empty on a date when its indicators are stale — issue #11)
+        num = sum(TIER_WEIGHTS[t] * s.fillna(0.0) for t, s in tier_means.items())
+        den = sum(TIER_WEIGHTS[t] * s.notna() for t, s in tier_means.items())
+        result[f"{axis}_score"] = (num / den.where(den > 0)).astype(float)
 
     return result

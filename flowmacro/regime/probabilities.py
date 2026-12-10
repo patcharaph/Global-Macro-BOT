@@ -97,3 +97,15 @@ def compute_ml_blended_probs(
         + " ".join(f"{r}={blended[r]:.3f}" for r in REGIMES)
     )
     return BlendedResult(blended=blended, ml_raw=ml_raw, rule=dict(rule_probs))
+
+
+CALIBRATION_REPORT = __import__("pathlib").Path(__file__).resolve().parents[2] / "reports" / "calibration.json"
+
+
+def calibrated_tau(path=CALIBRATION_REPORT) -> float | None:
+    """tau chosen by scripts/calibrate_regime.py (Brier on pre-holdout weeks), if run."""
+    import json
+    try:
+        return float(json.loads(path.read_text(encoding="utf-8"))["chosen"]["tau"])
+    except Exception:
+        return None

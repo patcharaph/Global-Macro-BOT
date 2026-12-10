@@ -41,6 +41,8 @@ FIXED_LAG_DAYS: dict[str, int] = {
     "ICSA": 5,                                # week ending Saturday → Thursday release
     "cot_sp500_net": 3, "cot_treasury10y_net": 3,
     "cot_gold_net": 3, "cot_crude_net": 3,    # Tuesday as-of → Friday release
+    "cot_sp500_netoi": 3, "cot_treasury10y_netoi": 3,
+    "cot_gold_netoi": 3, "cot_crude_netoi": 3,
 }
 
 ReadFn = Callable[..., pd.Series]

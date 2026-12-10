@@ -12,7 +12,9 @@ calls, on the same timing:
 """
 from __future__ import annotations
 
+import functools
 import warnings
+from typing import Callable
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -26,39 +28,58 @@ WEEKS_PER_YEAR = 52
 DECISION_FREQ = "W-THU"
 
 
-def build_pit_scores(start: str = "2005-01-01", bt_start: str = "2010-01-01",
-                     alfred_in_memory: bool = True) -> pd.DataFrame:
-    """Weekly growth/inflation scores as known at each Thursday (point-in-time).
+@functools.lru_cache(maxsize=4)
+def _cot_cached(start: str, ids: tuple[str, ...]) -> dict[str, pd.Series]:
+    from flowmacro.data.sources.cot import fetch_cot_all
+    return fetch_cot_all(start, series_ids=list(ids))
 
-    alfred_in_memory: fetch ALFRED first releases directly (read-only) instead
-    of relying on pit_* rows already being in Supabase.
+
+def pit_reader(in_memory: bool = True, vintage: str = "first") -> Callable[[str], pd.Series]:
+    """series_id → publication-dated series, for the scorer.
+
+    in_memory: fetch ALFRED first releases and CFTC net/OI directly
+    (read-only) instead of relying on pit_* / *_netoi rows already being in
+    Supabase. vintage="latest" reads today's REVISED values of the revised
+    FRED series at their observation dates instead — the ex-post "truth" the
+    calibration script compares the real-time probabilities with.
     """
     from flowmacro.data import point_in_time as pit
     from flowmacro.data.store import read_series
-    from flowmacro.regime.indicators import INDICATORS, normalize
-    from flowmacro.regime.scorer import compute_scores
+    from flowmacro.regime.scoring import SCORE_DATA_START
 
     overlay: dict[str, pd.Series] = {}
-    if alfred_in_memory:
+    if in_memory:
         from fredapi import Fred
         from flowmacro.config import settings
-        fred = Fred(api_key=settings.fred_api_key)
-        for sid in pit.VINTAGE_SERIES:
-            v = fred.get_series_all_releases(sid)
-            overlay[pit.pit_series_id(sid)] = pit.first_releases(v, sid)
-            if sid == "CPIAUCSL":
-                overlay[pit.pit_series_id("cpi_yoy")] = pit.first_release_yoy(v)
+        from flowmacro.regime.indicators import INDICATORS
+        if vintage == "first":
+            fred = Fred(api_key=settings.fred_api_key)
+            for sid in pit.VINTAGE_SERIES:
+                v = fred.get_series_all_releases(sid)
+                overlay[pit.pit_series_id(sid)] = pit.first_releases(v, sid)
+                if sid == "CPIAUCSL":
+                    overlay[pit.pit_series_id("cpi_yoy")] = pit.first_release_yoy(v)
+        cot_ids = tuple(i.series_id for i in INDICATORS if i.source == "cot")
+        overlay.update(_cot_cached(SCORE_DATA_START, cot_ids))
 
     def read(sid, start, end=None):
         return overlay[sid] if sid in overlay else read_series(sid, start=start)
 
-    normalized = {}
-    for ind in INDICATORS:
-        raw = pit.read_point_in_time(ind.series_id, start, read=read)
-        if not raw.empty:
-            normalized[ind.name] = normalize(raw.resample("D").ffill(), ind, window_years=5)
-    df = compute_scores(pd.DataFrame(normalized).loc[bt_start:])
-    return df.resample(DECISION_FREQ).last().dropna(subset=["growth_score", "inflation_score"])
+    def reader(series_id: str) -> pd.Series:
+        if vintage == "latest" and series_id in pit.VINTAGE_SERIES + ("cpi_yoy",):
+            # revised values at their OBSERVATION dates: the state of the
+            # economy as we now know it, not as it was known in real time
+            return read_series(series_id, start=SCORE_DATA_START)
+        return pit.read_point_in_time(series_id, SCORE_DATA_START, read=read)
+    return reader
+
+
+def build_pit_scores(start: str = "2010-01-01", alfred_in_memory: bool = True,
+                     vintage: str = "first") -> pd.DataFrame:
+    """Weekly growth/inflation scores as known at each Thursday (point-in-time),
+    from flowmacro.regime.scoring — the same function the weekly job uses."""
+    from flowmacro.regime.scoring import read_raws, weekly_scores
+    return weekly_scores(read_raws(pit_reader(alfred_in_memory, vintage)), start=start)
 
 
 def daily_prices(tickers: list[str], start: str = "2009-01-01") -> pd.DataFrame:
@@ -74,6 +95,13 @@ def _execution_dates(decisions: pd.DatetimeIndex, trading_days: pd.DatetimeIndex
     return pd.Series(trading_days[pos[ok]], index=decisions[ok])
 
 
+def _history(scores: pd.DataFrame, t, cfg: StrategyConfig) -> pd.DataFrame | None:
+    """Weekly scores strictly before t, for probability smoothing."""
+    if not cfg.prob_smoothing:
+        return None
+    return scores.loc[: t - pd.Timedelta(days=1), ["growth_score", "inflation_score"]]
+
+
 def decisions(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> list[tuple[pd.Timestamp, dict, str]]:
     """[(decision_date, target_weights, dominant_regime)] for every scored Thursday."""
     out = []
@@ -82,7 +110,8 @@ def decisions(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> li
     warnings.simplefilter("ignore", FutureWarning)   # pct_change fill_method, as live
     try:
         for t, row in scores.iterrows():
-            probs, w = decide(cfg, row["growth_score"], row["inflation_score"], px, t, held=held)
+            probs, w = decide(cfg, row["growth_score"], row["inflation_score"], px, t, held=held,
+                              score_history=_history(scores, t, cfg))
             out.append((t, w, max(probs, key=probs.get)))
             held = w
     finally:
@@ -117,7 +146,8 @@ def simulate(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> pd.
         for t, row in scores.iterrows():
             dd = 1 - equity / peak if cfg.dd_steps else None
             probs, w = decide(cfg, row["growth_score"], row["inflation_score"], px, t,
-                              held=last[1] if last else None, drawdown=dd)
+                              held=last[1] if last else None, drawdown=dd,
+                              score_history=_history(scores, t, cfg))
             cur = (t, w, max(probs, key=probs.get))
             if last is not None and last[0] in execs.index and t in execs.index:
                 d0, w0, reg0 = last
