@@ -52,9 +52,15 @@ _XGB_PARAMS = dict(
 def build_feature_matrix() -> pd.DataFrame:
     """Pull 16 raw series → normalize → resample to weekly Friday."""
     normalized: dict[str, pd.Series] = {}
+    # Same publication-dated inputs as scripts/backtest.py: ALFRED first
+    # releases and CFTC net/OI fetched directly (read-only), so the COT
+    # features exist even before the weekly job has stored the *_netoi series.
+    from flowmacro.strategy.research import pit_reader
+    read = pit_reader(in_memory=True)
     for ind in INDICATORS:
         try:
-            raw = read_point_in_time(ind.series_id, start=_START_WARMUP)
+            raw = read(ind.series_id)
+            raw = raw[raw.index >= _START_WARMUP] if not raw.empty else raw
             if raw.empty:
                 logger.warning(f"  {ind.name} ({ind.series_id}): empty — skipped")
                 continue

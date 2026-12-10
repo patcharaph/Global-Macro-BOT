@@ -129,6 +129,8 @@ def build_combined_features(
 
     logger.info("Loading features_v2 from Supabase (macro_features_v2)...")
     new_df = read_features_v2(start=_START_LABELS_V2)
+    from flowmacro.data.features_v2 import RETIRED_FEATURES
+    new_df = new_df.drop(columns=list(RETIRED_FEATURES), errors="ignore")
     if new_df.empty:
         raise ValueError(
             "macro_features_v2 is empty — run scripts/backfill_features_v2.py first"

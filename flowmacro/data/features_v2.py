@@ -62,6 +62,9 @@ def _fetch_yf_weekly(ticker: str, start: str, end: str | None = None) -> pd.Seri
             delay *= 2
 
 
+# Columns still in macro_features_v2 from earlier versions; never train on them.
+RETIRED_FEATURES = ("china_pmi_pr",)
+
 MAX_SOURCE_AGE_DAYS = 120   # a monthly series is ~1-2 months behind; older = discontinued
 
 

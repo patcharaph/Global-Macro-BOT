@@ -125,6 +125,8 @@ def read_point_in_time(
             return pit[pit.index <= cutoff].rename(series_id)
 
     raw = read(series_id, start=start)
+    if raw.empty:
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]), name=series_id)
     out = shift_to_available(raw, lag_days(series_id))
     return out[out.index <= cutoff].rename(series_id)
 
