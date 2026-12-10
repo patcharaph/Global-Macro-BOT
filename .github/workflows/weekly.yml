@@ -2,7 +2,7 @@ name: Weekly Regime Detection
 
 on:
   schedule:
-    - cron: "0 1 * * 5"   # 08:00 Bangkok (UTC+7) every Friday
+    - cron: "7 1 * * 5"   # 08:07 Bangkok; minute 7, not :00 — the top of the hour is GitHub's busiest (issue #25), Fridays
   workflow_dispatch:        # manual trigger
 
 permissions:
@@ -33,6 +33,8 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID:       ${{ secrets.LINE_USER_ID }}
+          FLOWMACRO_TRIGGER:  ${{ github.event_name }}      # run timing (issue #25)
+          FLOWMACRO_SCHEDULE: ${{ github.event.schedule }}
         run: python -m flowmacro.scheduler.weekly
 
       - name: Heartbeat commit (prevent GitHub Actions auto-disable)

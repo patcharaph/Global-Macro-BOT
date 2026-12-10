@@ -2,7 +2,7 @@ name: Daily Data Refresh
 
 on:
   schedule:
-    - cron: "0 1 * * *"   # 08:00 Bangkok (UTC+7)
+    - cron: "7 1 * * *"   # 08:07 Bangkok; minute 7, not :00 — the top of the hour is GitHub's busiest (issue #25)
   workflow_dispatch:        # manual trigger
 
 permissions:
@@ -30,6 +30,8 @@ jobs:
           GMAIL_SENDER:       ${{ secrets.GMAIL_SENDER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GMAIL_RECIPIENT:    ${{ secrets.GMAIL_RECIPIENT }}
+          FLOWMACRO_TRIGGER:  ${{ github.event_name }}      # run timing (issue #25)
+          FLOWMACRO_SCHEDULE: ${{ github.event.schedule }}
         run: python -m flowmacro.scheduler.daily
 
       - name: Commit public snapshot

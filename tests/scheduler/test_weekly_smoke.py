@@ -123,6 +123,8 @@ def test_weekly_run_sends_the_new_email(run_weekly):
     # paper was updated from last week's weights, with a benchmark line
     # the dashboard copy is the same text
     assert sent["file"] == f"{subject}\n\n{body}\n"
+    # prices cut at the last completed US session; the run is described (issue #25)
+    assert "Prices: close of " in body and "Run: " in body
     assert "Paper (after costs)" in body and "60/40 SPY/AGG" in body
     # every indicator is listed with dates; data quality counted
     assert f"/{len(INDICATORS)} indicators in the score" in body

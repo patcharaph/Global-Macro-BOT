@@ -54,6 +54,9 @@ def _history_with_fresh(series_id: str, fresh: pd.Series) -> pd.Series:
 
 def run() -> None:
     logger.info("Daily job: start")
+    from datetime import datetime, timezone
+    from flowmacro.scheduler import run_timing
+    started = datetime.now(timezone.utc)
 
     # ── 1. Fetch prices ──────────────────────────────────────────────────────────
     prices = pd.DataFrame()
@@ -137,7 +140,7 @@ def run() -> None:
 
     # ── 6. Public freshness snapshot (committed by the workflow, issue #6) ───────
     try:
-        logger.info(f"Wrote {snapshot.write_from_store('daily')}")
+        logger.info(f"Wrote {snapshot.write_from_store('daily', run=run_timing.run_info(started, datetime.now(timezone.utc)))}")
     except Exception as exc:
         logger.warning(f"Public snapshot skipped: {exc}")
 
