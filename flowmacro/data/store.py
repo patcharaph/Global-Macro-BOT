@@ -187,21 +187,29 @@ def read_features_v2(start: str = "2010-01-01") -> pd.DataFrame:
 
 
 def read_latest_blend_weights(tickers: list[str], start: str = "2020-01-01") -> dict[str, float]:
-    """Read each ticker's most recent blend_weight_* value.
+    """The blend_weight_* values of the latest weekly run.
 
     These are the post-momentum-filter, post-vol-targeting weights weekly.py
     actually wrote for Portfolio A — the same numbers the weekly email/LINE
     alert shows. Callers displaying "current allocation" should read this
     instead of recomputing compute_blended_weights() live, which skips both
     filters and doesn't reflect real cash cuts.
+
+    All weights come from ONE run (issue #24): the latest date any ticker was
+    written. A ticker with no row on that date was not held then and is left
+    out; taking each ticker's own last value would mix in a weight from an
+    older week (e.g. an asset dropped by the trend filter).
     """
-    out: dict[str, float] = {}
+    last: dict[str, pd.Series] = {}
     for ticker in tickers:
         sid = f"blend_weight_{ticker.lower().replace('-', '_')}"
         s = read_series(sid, start=start).dropna()
         if not s.empty:
-            out[ticker] = float(s.iloc[-1])
-    return out
+            last[ticker] = s
+    if not last:
+        return {}
+    run = max(s.index.max() for s in last.values())
+    return {t: float(s.loc[run]) for t, s in last.items() if run in s.index}
 
 
 def read_last_portfolio_b_weights(before_date: str) -> dict | None:

@@ -327,9 +327,12 @@ def run() -> None:
                 f"regime_prob_{_regime.lower()}",
                 pd.Series([_prob], index=[today_ts]),
             )
-        for _asset, _w in blended_weights.items():
+        # Every asset in the universe gets a row (0 if not held), so a week's
+        # weights are always one complete set (issue #24).
+        _universe = {a for w in REGIME_WEIGHTS.values() for a in w} | {"Cash"}
+        for _asset in sorted(_universe | set(blended_weights)):
             _sid = f"blend_weight_{_asset.lower().replace('-', '_')}"
-            upsert_series(_sid, pd.Series([_w], index=[today_ts]))
+            upsert_series(_sid, pd.Series([float(blended_weights.get(_asset, 0.0))], index=[today_ts]))
 
         # 5c. Write to regime_history (queryable history table, one row per week)
         from flowmacro.data.store import upsert_regime_history

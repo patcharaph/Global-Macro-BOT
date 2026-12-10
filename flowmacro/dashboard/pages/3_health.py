@@ -54,31 +54,35 @@ def load_source_health() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=300)
-def load_staleness_all() -> pd.DataFrame:
+def load_indicator_quality() -> list[dict]:
+    """The 15 regime indicators, by publication date — same rule as the score,
+    the main page's Data Quality tab and the email (issue #23)."""
     try:
-        from flowmacro.regime.indicators import INDICATORS
+        from flowmacro.regime.data_quality import indicator_rows
+        return indicator_rows()
+    except Exception:
+        return []
+
+
+@st.cache_data(ttl=300)
+def load_pipeline_staleness() -> pd.DataFrame:
+    """Weekly-job outputs (not indicators): last stored date vs expected cadence."""
+    try:
+        from flowmacro.regime.indicators import stale_threshold
         db = _db()
         today = date.today()
         rows = []
-        series_ids = list(dict.fromkeys(
-            [i.series_id for i in INDICATORS] + [
-                "copper_gold", "spy_200ma", "dxy_trend", "cpi_yoy",
-                "regime_code", "regime_confidence", "growth_score", "inflation_score",
-            ]
-        ))
-        from flowmacro.regime.indicators import stale_threshold
-        for sid in series_ids:
-            r = db.table("raw_series").select("date").eq("series_id", sid) \
-                  .order("date", desc=True).limit(1).execute()
+        for sid in ["regime_code", "regime_confidence", "growth_score", "inflation_score"]:
+            r = (db.table("raw_series").select("date").eq("series_id", sid)
+                 .order("date", desc=True).limit(1).execute())
             if not r.data:
+                rows.append({"Series": sid, "Last Update": "-", "Days Stale": None, "Status": "⚫ ไม่มีข้อมูล"})
                 continue
             last_date = pd.to_datetime(r.data[0]["date"]).date()
             stale = (today - last_date).days
-            threshold = stale_threshold(sid)
-            status = "✅" if stale <= threshold else ("⚠️" if stale <= threshold * 2 else "🔴")
-            rows.append({"Series": sid, "Last Update": str(last_date), "Days Stale": stale,
-                         "Status": status})
-        return pd.DataFrame(rows).sort_values("Days Stale", ascending=False)
+            status = "✅" if stale <= stale_threshold(sid) else "🔴"
+            rows.append({"Series": sid, "Last Update": str(last_date), "Days Stale": stale, "Status": status})
+        return pd.DataFrame(rows)
     except Exception:
         return pd.DataFrame()
 
@@ -93,10 +97,18 @@ else:
 
 st.divider()
 
-# ── Full staleness table ──────────────────────────────────────────────────────
-st.subheader("All Series Staleness")
-staleness = load_staleness_all()
-if not staleness.empty:
-    st.dataframe(staleness, use_container_width=True, hide_index=True)
+# ── Regime indicators (same rule as the score / main page / email) ──────────
+st.subheader("Regime Indicators")
+from flowmacro.regime import data_quality as _dq
+_dq_rows = load_indicator_quality()
+if _dq_rows:
+    _lvl, _txt = _dq.headline(_dq.summary(_dq_rows))
+    getattr(st, _lvl)(_txt)
+    st.dataframe(_dq.table(_dq_rows), use_container_width=True, hide_index=True)
+
+st.subheader("Pipeline Outputs")
+_pipe = load_pipeline_staleness()
+if not _pipe.empty:
+    st.dataframe(_pipe, use_container_width=True, hide_index=True)
 
 st.caption(f"Auto-refreshes every 5 minutes  |  Last page load: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}")

@@ -137,32 +137,13 @@ def load_backtest_summary() -> dict | None:
 
 
 @st.cache_data(ttl=300)
-def load_staleness() -> pd.DataFrame:
+def load_staleness() -> list[dict]:
+    """Per-indicator freshness by publication date — the scoring rule (issue #23)."""
     try:
-        from flowmacro.regime.indicators import INDICATORS, stale_threshold
-        db = _db()
-        today = date.today()
-        rows = []
-        series_ids = list(dict.fromkeys(
-            [i.series_id for i in INDICATORS] + [
-                "copper_gold", "spy_200ma", "dxy_trend", "cpi_yoy",
-                "regime_code", "regime_confidence",
-            ]
-        ))
-        for sid in series_ids:
-            r = db.table("raw_series").select("date").eq("series_id", sid) \
-                  .order("date", desc=True).limit(1).execute()
-            if not r.data:
-                continue
-            last_date = pd.to_datetime(r.data[0]["date"]).date()
-            stale = (today - last_date).days
-            threshold = stale_threshold(sid)
-            status = "✅ OK" if stale <= threshold else ("⚠️ Warn" if stale <= threshold * 2 else "🔴 Stale")
-            rows.append({"Indicator": sid, "Last Update": str(last_date),
-                         "Days Stale": stale, "Status": status})
-        return pd.DataFrame(rows).sort_values("Days Stale", ascending=False)
+        from flowmacro.regime.data_quality import indicator_rows
+        return indicator_rows()
     except Exception:
-        return pd.DataFrame()
+        return []
 
 
 @st.cache_data(ttl=300)
@@ -1238,21 +1219,14 @@ with tab_ml:
 
 # ─ Tab: Data Quality ─────────────────────────────────────────
 with tab_dq:
-    _dq_data = load_staleness()
-    if not _dq_data.empty:
-        _ok       = int((_dq_data["Status"].str.startswith("✅")).sum())
-        _total    = len(_dq_data)
-        _dq_score = _ok / _total * 100
-        if _dq_score >= 90:
-            st.success(f"✅ Data Quality: {_dq_score:.0f}%  ({_ok}/{_total} indicators fresh)")
-        elif _dq_score >= 70:
-            st.warning(f"⚠️ Data Quality: {_dq_score:.0f}% — บาง indicator stale  ({_ok}/{_total} fresh)")
-        else:
-            st.error(f"❌ Data Quality: {_dq_score:.0f}% — ผล regime อาจไม่น่าเชื่อถือ  ({_ok}/{_total} fresh)")
-
-    if _dq_data.empty:
+    from flowmacro.regime import data_quality as _dq
+    _dq_rows = load_staleness()
+    if not _dq_rows:
         st.info("No data yet — run the daily job first.")
     else:
-        st.dataframe(_dq_data, use_container_width=True, hide_index=True)
+        _lvl, _txt = _dq.headline(_dq.summary(_dq_rows))
+        getattr(st, _lvl)(_txt)
+        st.dataframe(_dq.table(_dq_rows), use_container_width=True, hide_index=True)
+        st.caption("สด = ประกาศล่าสุดไม่เก่ากว่าเกณฑ์ของ series (เกณฑ์เดียวกับที่ใช้ตัด indicator ออกจากคะแนน และกับหน้า Health / อีเมล)")
 
 st.caption("FlowMacro — personal use only, not investment advice")
