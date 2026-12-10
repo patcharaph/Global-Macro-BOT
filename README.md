@@ -23,9 +23,9 @@ Personal position trading bot ที่ตรวจจับ macro regime แล
 ├── Trend overlay ต่อสินทรัพย์ (ตาม config: 13W+26W < −5% ตัดครึ่ง / 10-month SMA / 12-month TSMOM)
 ├── Vol targeting 10% (ทั้งพอร์ต หรือเฉพาะหุ้น/คริปโต ตาม config)
 ├── Drawdown control + no-trade band / partial rebalance (ตาม config)
-├── ML shadow: XGBoost prediction (logging only — ไม่กระทบ Portfolio A)
+├── ML shadow: ปลดแล้ว 10 ธ.ค. 2026 (ไม่ผ่าน graduation; เปิดใหม่ด้วย FLOWMACRO_ML_SHADOW=true)
 ├── Portfolio A: อัปเดต paper portfolio $3,000 (rule-based V3)
-├── Portfolio B: คำนวณ virtual portfolio $3,000 (V3 + ML blend 30%)
+├── Portfolio B: ปลดพร้อม ML shadow (ดู reports/ml_blend_eval.md)
 ├── สร้าง AI Macro Thesis (OpenRouter → Claude Sonnet)
 └── ส่ง email alert + อัปเดต dashboard
 ```
@@ -388,6 +388,8 @@ Portfolio weights = Σ p_k × w_k_asset (ทุก regime พร้อมกั�
 1. อ่าน V3 blended weights
 2. คำนวณ week return จาก actual prices × weights
 3. บันทึก `paper_total_value` series → Supabase
+
+> **ปลดแล้ว (10 ธ.ค. 2026):** `scripts/evaluate_ml_blend.py` ให้ผล FAIL: pre-holdout B − A = −0.26%/ปี (t −0.71) ดู `reports/ml_blend_eval.md`
 
 **Portfolio B (ML-blend 30%, virtual):**
 1. Blend regime probs: 30% XGBoost + 70% rule-based

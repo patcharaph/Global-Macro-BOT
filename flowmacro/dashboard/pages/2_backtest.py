@@ -561,22 +561,12 @@ else:
         st.dataframe(pd.DataFrame(_bd_rows), use_container_width=True, hide_index=True)
 
     # ─ Graduation criteria ────────────────────────────────────────────────────
-    with st.expander("Graduation Criteria (ธ.ค. 2026)", expanded=False):
-        _n_agree_total = sum(1 for r in _rows if r["agrees"])
-        _c1 = _rate >= 70
-        _c3 = _n_ml >= 26
-        _s_pass = "<span style='color:#00ff88'>PASS</span>"
-        _s_wait = "<span style='color:#ffcc00'>รอ</span>"
-        _c1_status = _s_pass if _c1 else _s_wait
-        _c3_status = _s_pass if _c3 else f"<span style='color:#ffcc00'>{_n_ml}/26</span>"
-        st.markdown(
-            f"| Criteria | Status | ค่าปัจจุบัน |\n"
-            f"|----------|--------|-------------|\n"
-            f"| Agreement ≥ 70% / 26w | {_c1_status} | {_rate:.0f}% ({_n_agree_total}/{_n_ml} weeks) |\n"
-            f"| NBER validation 5/6 regimes | {_s_pass} | validated offline |\n"
-            f"| ครบ 26 สัปดาห์ live | {_c3_status} | {_n_ml} สัปดาห์ |",
-            unsafe_allow_html=True,
-        )
+    with st.expander("Graduation Criteria: Portfolio B ต้องชนะ A out-of-sample", expanded=False):
+        from flowmacro.regime import ml_graduation as _mlg
+        _g = _mlg.load()
+        st.markdown("  \n".join(_mlg.lines(_g)))
+        if _g:
+            st.caption(f"กฎ: {_g['rule']} · ความเห็นตรงกับ rule-based ไม่ใช่เกณฑ์ (ปัจจุบัน {_rate:.0f}%)")
 
     # ─ Portfolio A vs B live comparison ──────────────────────────────────────
     st.divider()

@@ -131,3 +131,15 @@ def test_weekly_run_sends_the_new_email(run_weekly):
     regime = subject.split(" | ")[1].split(" ")[0]
     assert f"from {seeded[regime]}%" in subject
     assert "no previous week" not in body
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_ml_shadow_and_portfolio_b_follow_the_switch(run_weekly, enabled):
+    from flowmacro.scheduler import weekly
+    from flowmacro.data import store
+    with patch.object(weekly, "ML_SHADOW", enabled), \
+         patch("flowmacro.regime.ml_predictor.predict_ml", return_value=("REFLATION", 40.0)) as ml:
+        sent = run_weekly()
+    assert ml.called is enabled
+    assert store.upsert_paper_portfolio_ml.called is enabled     # Portfolio B row
+    assert ("ML shadow:" in sent["body"]) is enabled

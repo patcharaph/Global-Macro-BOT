@@ -9,6 +9,7 @@ from flowmacro.config import settings
 
 st.set_page_config(page_title="A/B Test — FlowMacro", layout="wide")
 st.title("ML A/B Test — Portfolio A vs B")
+st.warning("ปลด ML shadow และ Portfolio B แล้ว (10 ธ.ค. 2026): การผสม ML ไม่ได้ทำให้พอร์ตดีกว่า rule-based แบบ out-of-sample (reports/ml_blend_eval.md) ข้อมูลด้านล่างเป็นประวัติถึงวันนั้น เปิดใหม่ได้ด้วย FLOWMACRO_ML_SHADOW=true")
 st.caption(
     "A = Rule-based V3 (live, $3,000 real tracking)  |  "
     "B = V3 + ML blend 30% (virtual, same capital notional)  •  "
