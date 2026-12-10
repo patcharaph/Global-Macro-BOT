@@ -32,7 +32,7 @@ Personal position trading bot ที่ตรวจจับ macro regime แล
 
 ### อีเมลรายสัปดาห์ (issue #13)
 
-สร้างจาก `flowmacro/alerts/weekly_email.py` (`render(WeeklyEmailData)`) ส่งข้อความเดียวกันไปทั้งอีเมลและ LINE ถ้ายาวเกินขีดจำกัดของ LINE จะตัดส่วน technical ท้ายข้อความออกก่อน
+สร้างจาก `flowmacro/alerts/weekly_email.py` (`render(WeeklyEmailData)`) ส่งข้อความเดียวกันไปทั้งอีเมลและ LINE และเขียนลง `public/weekly_email.txt` (workflow commit ไฟล์นี้ แดชบอร์ดแสดงในหัวข้อ "อีเมลรายสัปดาห์ล่าสุด") ถ้ายาวเกินขีดจำกัดของ LINE จะตัดส่วน technical ท้ายข้อความออกก่อน
 
 ```
 [FlowMacro] <วันที่> | <REGIME> (p=xx%, up/down Npp from yy%) | สัญญาณ: แรง/กลาง/อ่อน | เปลี่ยนพอร์ต x%

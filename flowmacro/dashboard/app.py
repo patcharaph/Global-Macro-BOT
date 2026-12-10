@@ -342,6 +342,14 @@ def load_ml_shadow() -> dict:
 
 
 # ── Helpers ───────────────────────────────────────────────────
+@st.cache_data(ttl=600)
+def _latest_weekly_email() -> str | None:
+    from flowmacro.export.snapshot import WEEKLY_EMAIL_TXT
+    try:
+        return WEEKLY_EMAIL_TXT.read_text(encoding="utf-8")
+    except OSError:
+        return None
+
 def _days_to_next_friday() -> int:
     today = datetime.now(ZoneInfo("Asia/Bangkok")).date()
     days_ahead = 4 - today.weekday()
@@ -639,7 +647,9 @@ else:
     _strength_pct, _sig_label, _sig_color = 0, "NO DATA", "#444"
 
 _conviction = thesis.get("conviction") if thesis else None
-_is_weak    = _sig_label == "WEAK" or (_conviction is not None and _conviction <= 3)
+# Only the model's signal decides the action; a low thesis conviction is shown
+# as a caveat, never as a different action (same rule as the email, issue #13).
+_is_weak    = _sig_label == "WEAK"
 
 # Action
 if _is_weak:
@@ -965,6 +975,14 @@ with col_r:
         f"Port A/B YTD–5Y = walk-forward backtest OOS (2020–{_portb_last})  ·  "
         "Live row = ผลจริง paper trading (เริ่ม Jun 2026)"
     )
+
+# ── LATEST WEEKLY EMAIL (same text as email / LINE, issue #13) ─
+_email_txt = _latest_weekly_email()
+with st.expander("อีเมลรายสัปดาห์ล่าสุด (ข้อความเดียวกับอีเมล / LINE)", expanded=False):
+    if _email_txt:
+        st.code(_email_txt, language=None)
+    else:
+        st.caption("ยังไม่มี: weekly job จะเขียน public/weekly_email.txt ในรอบถัดไป")
 
 # ── TABS ──────────────────────────────────────────────────────
 st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)

@@ -43,6 +43,7 @@ jobs:
           echo "${{ github.run_id }}" > scheduler/last_run.txt
           git add scheduler/last_run.txt
           git add public/latest.json || true
+          git add public/weekly_email.txt || true
           git commit -m "chore: heartbeat + public snapshot ${{ github.run_id }}" || true
           git pull --rebase -X theirs -q || true
           git push || true

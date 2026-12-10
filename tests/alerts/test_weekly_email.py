@@ -131,3 +131,10 @@ def test_low_conviction_thesis_vs_moderate_signal_warns():
 def test_action_keep_when_turnover_small():
     assert action_line(_data(turnover=0.01)).startswith("คงพอร์ตเดิม")
     assert "เพิ่ม" in action_line(_data())
+
+
+def test_weekly_email_file_round_trip(tmp_path):
+    from flowmacro.export.snapshot import write_weekly_email
+    subject, body = render(_data())
+    path = write_weekly_email(subject, body, tmp_path / "public" / "weekly_email.txt")
+    assert path.read_text(encoding="utf-8") == f"{subject}\n\n{body}\n"

@@ -634,6 +634,12 @@ def run() -> None:
         from flowmacro.alerts.line import send_line
         send_line(f"{_subject}\n\n{body}")
 
+        try:
+            from flowmacro.export.snapshot import write_weekly_email
+            write_weekly_email(_subject, body)
+        except Exception as exc:
+            logger.warning(f"weekly_email.txt not written: {exc}")
+
         # Public freshness snapshot (committed by the workflow, issue #6)
         try:
             from flowmacro.export.snapshot import write_from_store

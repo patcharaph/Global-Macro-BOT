@@ -93,6 +93,8 @@ def run_weekly():
         patch("flowmacro.alerts.gmail.send_alert", side_effect=lambda s, b: sent.update(subject=s, body=b)),
         patch("flowmacro.alerts.line.send_line"),
         patch("flowmacro.export.snapshot.write_from_store", return_value="public/latest.json"),
+        patch("flowmacro.export.snapshot.write_weekly_email",
+              side_effect=lambda s, b: sent.update(file=f"{s}\n\n{b}\n")),
     ]
     for name in dir(store):
         if name.startswith("upsert_") and name != "upsert_series":
@@ -119,6 +121,8 @@ def test_weekly_run_sends_the_new_email(run_weekly):
                  "5) Data as-of", "6) อะไรจะทำให้เปลี่ยนมุมมอง", "7) ผลงานหลังหักต้นทุน", "8) AI thesis"):
         assert head in body
     # paper was updated from last week's weights, with a benchmark line
+    # the dashboard copy is the same text
+    assert sent["file"] == f"{subject}\n\n{body}\n"
     assert "Paper (after costs)" in body and "60/40 SPY/AGG" in body
     # every indicator is listed with dates; data quality counted
     assert f"/{len(INDICATORS)} indicators in the score" in body
