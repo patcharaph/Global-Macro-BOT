@@ -64,20 +64,20 @@ def main() -> None:
         logger.info(f"  {done}/{len(df)} rows upserted")
 
     # Acceptance criteria report
-    full_rows    = df.dropna(how="any").shape[0]   # rows with ALL 14 features valid
-    total_feats  = df.shape[1]                      # should be 14
+    full_rows    = df.dropna(how="any").shape[0]   # rows with every feature valid
+    total_feats  = df.shape[1]                      # 13 since china_pmi_pr was retired
     ratio        = full_rows / (17 + total_feats)   # 17 existing + new
 
     print("\n=== Acceptance Criteria ===")
-    print(f"{'✅' if errors == 0 else '⚠️'} Upsert errors:      {errors}")
-    print(f"{'✅' if len(df) >= 712 else '❌'} Rows stored:        {len(df)} (need ≥712)")
-    print(f"{'✅' if full_rows >= 712 else '⚠️'} Full-feature rows:  {full_rows} (need ≥712 for ratio check)")
-    print(f"{'✅' if ratio >= 20 else '❌'} Sample/feature ≥20: {ratio:.1f}:1  "
+    print(f"{'[OK]' if errors == 0 else '[!!]'} Upsert errors:      {errors}")
+    print(f"{'[OK]' if len(df) >= 712 else '[XX]'} Rows stored:        {len(df)} (need ≥712)")
+    print(f"{'[OK]' if full_rows >= 712 else '[!!]'} Full-feature rows:  {full_rows} (need ≥712 for ratio check)")
+    print(f"{'[OK]' if ratio >= 20 else '[XX]'} Sample/feature ≥20: {ratio:.1f}:1  "
           f"({full_rows} rows / {17 + total_feats} features)")
 
     for col in df.columns:
         nan_pct = df[col].isnull().mean() * 100
-        status  = "✅" if nan_pct < 5 else "⚠️"
+        status  = "[OK]" if nan_pct < 5 else "[!!]"
         print(f"  {status} {col:<35} NaN={nan_pct:.1f}%")
 
 

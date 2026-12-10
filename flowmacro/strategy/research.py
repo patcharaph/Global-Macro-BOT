@@ -119,7 +119,7 @@ def decisions(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> li
     return out
 
 
-def simulate(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> pd.DataFrame:
+def simulate(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame, adjust_probs=None) -> pd.DataFrame:
     """Net returns per holding period, indexed by the period's END execution date.
 
     Columns: net, gross, cost, turnover, regime (held), bench (60/40 SPY/AGG),
@@ -147,7 +147,7 @@ def simulate(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> pd.
             dd = 1 - equity / peak if cfg.dd_steps else None
             probs, w = decide(cfg, row["growth_score"], row["inflation_score"], px, t,
                               held=last[1] if last else None, drawdown=dd,
-                              score_history=_history(scores, t, cfg))
+                              score_history=_history(scores, t, cfg), adjust_probs=adjust_probs)
             cur = (t, w, max(probs, key=probs.get))
             if last is not None and last[0] in execs.index and t in execs.index:
                 d0, w0, reg0 = last

@@ -488,7 +488,7 @@ def run() -> None:
 
                 _v2_feat_dict = {col: float(val) for col, val in _fv2_latest.items() if pd.notna(val)}
                 upsert_features_v2(str(date.today()), _v2_feat_dict)
-                logger.info(f"features_v2 stored: {len(_v2_feat_dict)}/14 features for {date.today()}")
+                logger.info(f"features_v2 stored: {len(_v2_feat_dict)} features for {date.today()}")
             else:
                 logger.warning("features_v2: build returned empty DataFrame — skipped")
         except Exception as exc:

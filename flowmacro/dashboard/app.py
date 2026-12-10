@@ -1145,29 +1145,22 @@ with tab_ml:
                 )
 
             with _mb:
-                _bar_col = "#2ecc71" if _rate >= 70 else ("#f1c40f" if _rate >= 50 else "#e74c3c")
                 st.markdown(f"**Agreement ({_n}w)**")
                 st.markdown(
-                    f"<div style='background:#1a1a2e;border-radius:4px;height:8px;width:100%;margin-bottom:6px'>"
-                    f"<div style='background:{_bar_col};height:100%;width:{min(_rate,100):.0f}%;border-radius:4px'></div></div>"
-                    f"<span style='font-size:1.5rem;font-weight:bold;color:{_bar_col}'>{_rate:.0f}%</span>"
-                    f"<span style='color:#6b7a99;font-size:0.78rem'> / 70% target</span>",
+                    f"<span style='font-size:1.5rem;font-weight:bold;color:#6b7a99'>{_rate:.0f}%</span>"
+                    f"<span style='color:#6b7a99;font-size:0.78rem'> ข้อมูลประกอบ ไม่ใช่เกณฑ์ graduation</span>",
                     unsafe_allow_html=True,
                 )
 
             with _mc:
-                _weeks_left = max(0, 26 - _n)
-                st.markdown("**Graduation**")
-                _agree_sym  = "<span style='color:#2ecc71'>OK</span>" if _rate >= 70 \
-                              else f"<span style='color:#f1c40f'>{_rate:.0f}%</span>"
-                _period_sym = f"{_n}/26 weeks" if _weeks_left > 0 \
-                              else "<span style='color:#2ecc71'>Complete</span>"
-                st.markdown(
-                    f"Agreement: {_agree_sym}<br>"
-                    f"NBER 5/6: <span style='color:#2ecc71'>OK</span><br>"
-                    f"Live: {_period_sym}",
-                    unsafe_allow_html=True,
-                )
+                # Graduation = Portfolio B beats A out of sample (scripts/evaluate_ml_blend.py)
+                from flowmacro.regime import ml_graduation as _mlg
+                _g = _mlg.load()
+                _v = _g["verdict"] if _g else "NOT RUN"
+                _v_col = {"PASS": "#2ecc71", "FAIL": "#e74c3c"}.get(_v, "#f1c40f")
+                st.markdown(f"**Graduation:** <span style='color:{_v_col};font-weight:bold'>{_v}</span>",
+                            unsafe_allow_html=True)
+                st.caption("  \n".join(_mlg.lines(_g)[1:] if _g else _mlg.lines(_g)))
 
     with ml_r:
         st.markdown("#### XGBoost v2 Development")
@@ -1219,9 +1212,9 @@ with tab_ml:
                 _st_col  = "#2ecc71" if _criteria_met == 3 else ("#f1c40f" if _criteria_met >= 2 else "#e74c3c")
                 _st_text = "Ready" if _criteria_met == 3 else f"{_criteria_met}/3 met"
                 st.markdown(
-                    f"<div style='font-size:0.62rem;color:#6b7a99'>Status</div>"
+                    f"<div style='font-size:0.62rem;color:#6b7a99'>Build checks</div>"
                     f"<div style='font-size:1.1rem;font-weight:bold;color:{_st_col}'>{_st_text}</div>"
-                    f"<div style='font-size:0.68rem;color:#3a4060'>target Dec 2026</div>",
+                    f"<div style='font-size:0.68rem;color:#3a4060'>graduation = B vs A (evaluate_ml_blend)</div>",
                     unsafe_allow_html=True,
                 )
 

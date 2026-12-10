@@ -1,0 +1,76 @@
+{
+  "generated": "2026-12-10",
+  "config": "v1",
+  "ml_weight": 0.3,
+  "n_features": 30,
+  "oos_start": "2018-01-05",
+  "oos_accuracy": 0.7142857142857143,
+  "pre_holdout": {
+    "start": "2018-01-19",
+    "end": "2026-06-05",
+    "A_rule": {
+      "cagr_pct": 5.274860312273044,
+      "sharpe": 0.6998351817839222,
+      "max_dd_pct": 11.89851860530462,
+      "hit_rate_pct": 59.1324200913242,
+      "weeks": 438
+    },
+    "B_ml_blend": {
+      "cagr_pct": 4.991631355473558,
+      "sharpe": 0.6557499517448407,
+      "max_dd_pct": 12.966417619545256,
+      "hit_rate_pct": 59.817351598173516,
+      "weeks": 438
+    },
+    "benchmark_6040": {
+      "cagr_pct": 9.328429563626672,
+      "sharpe": 0.8104243985710234,
+      "max_dd_pct": 21.29835829951473,
+      "hit_rate_pct": 57.30593607305936,
+      "weeks": 438
+    },
+    "B_minus_A": {
+      "weeks": 438,
+      "mean_diff_pct_per_year": -0.25930488665143636,
+      "t_stat": -0.7052267024951387,
+      "b_better_weeks_pct": 46.34703196347032
+    },
+    "turnover_A": 42.90129296812691,
+    "turnover_B": 49.63919789815378
+  },
+  "holdout": {
+    "start": "2026-06-12",
+    "end": "2026-12-04",
+    "A_rule": {
+      "cagr_pct": -9.081049937735418,
+      "sharpe": -0.997909440775723,
+      "max_dd_pct": 9.397065380185932,
+      "hit_rate_pct": 46.15384615384615,
+      "weeks": 26
+    },
+    "B_ml_blend": {
+      "cagr_pct": -7.931845760984824,
+      "sharpe": -0.8294300251751034,
+      "max_dd_pct": 9.577908583631212,
+      "hit_rate_pct": 46.15384615384615,
+      "weeks": 26
+    },
+    "benchmark_6040": {
+      "cagr_pct": -0.903767742922168,
+      "sharpe": -0.03816299609148133,
+      "max_dd_pct": 6.660884167852565,
+      "hit_rate_pct": 50.0,
+      "weeks": 26
+    },
+    "B_minus_A": {
+      "weeks": 26,
+      "mean_diff_pct_per_year": 1.2820931723143358,
+      "t_stat": 1.4680411234075916,
+      "b_better_weeks_pct": 61.53846153846154
+    },
+    "turnover_A": 2.146044244750346,
+    "turnover_B": 1.7937073146010878
+  },
+  "rule": "B Sharpe > A and B-A > 0 with t >= 2 pre-holdout, and B-A >= 0 on holdout",
+  "verdict": "FAIL"
+}

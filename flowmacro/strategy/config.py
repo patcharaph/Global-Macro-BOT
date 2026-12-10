@@ -321,20 +321,28 @@ def decide(
     held: dict[str, float] | None = None,
     drawdown: float | None = None,
     score_history: pd.DataFrame | None = None,
+    adjust_probs=None,
 ) -> tuple[dict[str, float], dict[str, float]]:
     """(regime probabilities, final target weights) for one rebalance.
 
     The live weekly job and scripts/backtest.py both call exactly this, so a
     backtest week and the email for the same inputs give the same weights.
     """
-    probs, stages = decide_stages(cfg, growth, inflation, daily_prices, asof, held, drawdown, score_history)
+    probs, stages = decide_stages(cfg, growth, inflation, daily_prices, asof, held, drawdown, score_history,
+                                  adjust_probs)
     return probs, stages[-1][1]
 
 
-def decide_stages(cfg, growth, inflation, daily_prices, asof, held=None, drawdown=None, score_history=None
-                  ) -> tuple[dict[str, float], list[tuple[str, dict[str, float]]]]:
-    """decide(), keeping every intermediate stage (for the email's filter notes)."""
+def decide_stages(cfg, growth, inflation, daily_prices, asof, held=None, drawdown=None, score_history=None,
+                  adjust_probs=None) -> tuple[dict[str, float], list[tuple[str, dict[str, float]]]]:
+    """decide(), keeping every intermediate stage (for the email's filter notes).
+
+    adjust_probs(asof, probs) -> probs, if given, changes the regime
+    probabilities before allocation (e.g. the ML blend of Portfolio B).
+    """
     probs = regime_probs(cfg, growth, inflation, score_history)
+    if adjust_probs is not None:
+        probs = adjust_probs(pd.Timestamp(asof), probs)
     ph = None
     if daily_prices is not None and not daily_prices.empty:
         ph = weekly_price_history(daily_prices, asof)
