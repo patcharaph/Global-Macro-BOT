@@ -3,7 +3,14 @@ name: Weekly Regime Detection
 on:
   schedule:
     - cron: "7 1 * * 5"   # 08:07 Bangkok; minute 7, not :00 — the top of the hour is GitHub's busiest (issue #25), Fridays
+    - cron: "7 7 * * 5"   # 14:07 Bangkok backup: GitHub drops some scheduled runs (issue #30);
+                          # if the 08:07 run already finished the week, this one exits (duplicate guard)
   workflow_dispatch:        # manual trigger
+    inputs:
+      force:
+        description: "Run even if this week is already done (sends the email again)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write           # needed for heartbeat commit
@@ -35,6 +42,7 @@ jobs:
           LINE_USER_ID:       ${{ secrets.LINE_USER_ID }}
           FLOWMACRO_TRIGGER:  ${{ github.event_name }}      # run timing (issue #25)
           FLOWMACRO_SCHEDULE: ${{ github.event.schedule }}
+          FLOWMACRO_FORCE_WEEKLY: ${{ inputs.force }}       # duplicate guard override (issue #30)
         run: python -m flowmacro.scheduler.weekly
 
       - name: Heartbeat commit (prevent GitHub Actions auto-disable)

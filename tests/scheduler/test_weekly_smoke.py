@@ -145,3 +145,35 @@ def test_ml_shadow_and_portfolio_b_follow_the_switch(run_weekly, enabled):
     assert ml.called is enabled
     assert store.upsert_paper_portfolio_ml.called is enabled     # Portfolio B row
     assert ("ML shadow:" in sent["body"]) is enabled
+
+
+def test_second_run_same_week_is_skipped(run_weekly, monkeypatch):
+    """Issue #30: two Friday crons; the run that finishes second sends nothing."""
+    from flowmacro.scheduler import weekly
+    monkeypatch.delenv(weekly.FORCE_ENV, raising=False)
+    sent = run_weekly()
+    assert sent.get("subject"), "first run should email"
+    sent.clear()
+    run_weekly()
+    assert not sent, "second run in the same week must not email again"
+
+
+def test_force_runs_again(run_weekly, monkeypatch):
+    from flowmacro.scheduler import weekly
+    sent = run_weekly()
+    sent.clear()
+    monkeypatch.setenv(weekly.FORCE_ENV, "true")
+    assert run_weekly().get("subject"), "forced run should email again"
+
+
+def test_failed_run_does_not_mark_the_week(run_weekly, monkeypatch):
+    """A run that dies before the email leaves the week open for the backup cron."""
+    from flowmacro.scheduler import weekly
+    monkeypatch.delenv(weekly.FORCE_ENV, raising=False)
+    with patch("flowmacro.alerts.line.send_line", side_effect=RuntimeError("LINE down")):
+        with pytest.raises(SystemExit):
+            run_weekly()
+    marked = []
+    monkeypatch.setattr(weekly, "mark_done", lambda w: marked.append(w))
+    assert run_weekly().get("subject")
+    assert marked, "the retry should complete and mark the week"

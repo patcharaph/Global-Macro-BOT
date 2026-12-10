@@ -35,6 +35,15 @@ def last_closed_session(now: datetime | None = None) -> pd.Timestamp:
     return pd.Timestamp(d)
 
 
+def decision_week(session: pd.Timestamp) -> pd.Timestamp:
+    """Monday of the ISO week of a decision session: the key the weekly job's
+    duplicate guard uses (issue #30). A Thursday-close run and a run that
+    slipped past Friday's close fall in the same week, so the second is
+    recognised as a duplicate; next Thursday's close starts a new week."""
+    d = pd.Timestamp(session).normalize()
+    return d - pd.Timedelta(days=d.weekday())
+
+
 def scheduled_for(cron: str, now: datetime) -> datetime | None:
     """Latest time <= now matching a GitHub cron "M H * * D" (UTC; D may be *).
     None for anything fancier (ranges, lists, steps)."""

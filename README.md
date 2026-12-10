@@ -337,6 +337,11 @@ Trigger manual run: **Actions → workflow → Run workflow**
 - weekly job ใช้ราคาถึง**ปิดตลาด US รอบล่าสุดที่ปิดแล้ว**เสมอ (`run_timing.last_closed_session`) รันช้าแค่ไหนก็ตัดสินบนราคาปิดวันพฤหัสเหมือน backtest ไม่ใช้ราคาระหว่างวันของวันศุกร์
 - เวลาที่ตั้งไว้ เวลาที่เริ่มจริง และความล่าช้า บันทึกใน `public/latest.json` (`run`) และท้ายอีเมล
 - cron ตั้งที่นาทีที่ 7 แทน :00 ซึ่งเป็นช่วงที่ GitHub คิวยาวที่สุด
+- **weekly มี cron สองเวลา (issue #30)** 08:07 และ 14:07 เวลาไทยทุกวันศุกร์ ถ้า GitHub ทิ้งรอบแรก รอบที่สองจะรันแทน
+- **ตัวกันรันซ้ำ:** รอบที่ทำเสร็จจะบันทึกสัปดาห์นั้นไว้ใน `raw_series` (`weekly_run_done`, ใช้วันจันทร์ของสัปดาห์ของราคาปิดที่ใช้ตัดสิน) รอบที่มาทีหลังในสัปดาห์เดียวกันจะจบทันที ไม่ส่งอีเมลหรือ LINE ซ้ำ และไม่อัปเดต paper portfolio ซ้ำ
+  - บันทึกหลังส่งอีเมลแล้วเท่านั้น รอบที่ล้มก่อนส่งจึงไม่นับ และรอบถัดไปจะรันใหม่
+  - ถ้าอ่าน Supabase ไม่ได้ จะรันต่อไป ยอมให้อีเมลซ้ำดีกว่าพลาดทั้งสัปดาห์
+  - ถ้าจะบังคับรันซ้ำ: Actions → Weekly Regime Detection → Run workflow แล้วติ๊ก **force** (หรือตั้ง env `FLOWMACRO_FORCE_WEEKLY=true`)
 
 ถ้ายังช้าเกินรับได้ ให้ใช้บริการภายนอก (เช่น cron-job.org) สั่งรันแทน cron:
 `POST https://api.github.com/repos/<owner>/<repo>/actions/workflows/weekly.yml/dispatches` body `{"ref":"main"}`
