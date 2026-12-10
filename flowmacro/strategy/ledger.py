@@ -108,3 +108,17 @@ def record(
         label=f"Supabase {TABLE}",
     )
     return row
+
+
+def drawdown_from_values(values: list[float]) -> float:
+    """Drawdown of the last value from the lifetime peak (0 if no history)."""
+    vals = [float(v) for v in values if v is not None]
+    if not vals:
+        return 0.0
+    return max(0.0, 1.0 - vals[-1] / max(vals))
+
+
+def config_drawdown(config_version: str, read: Callable[[str], list[dict]] | None = None) -> float:
+    """This config's drawdown from its lifetime high, from its own ledger rows (issue #10)."""
+    rows = (read or read_rows)(config_version)
+    return drawdown_from_values([r.get("value") for r in rows])

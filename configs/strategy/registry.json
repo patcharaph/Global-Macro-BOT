@@ -1,7 +1,8 @@
 {
   "active": "v1",
   "shadow": [
-    "v2"
+    "v2",
+    "v3"
   ],
   "history": [
     {
@@ -15,6 +16,12 @@
       "shadow_added": "v2",
       "by": "Claude for owner (issue #9)",
       "note": "core + confidence-scaled tilt; paper only, v1 stays active until owner switches"
+    },
+    {
+      "date": "2026-12-10",
+      "shadow_added": "v3",
+      "by": "Claude for owner (issue #10)",
+      "note": "v2 + standard risk layer (10M SMA, risk-only vol target, drawdown steps, 2pp band, partial rebalance); paper only"
     }
   ]
 }

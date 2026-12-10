@@ -1,0 +1,41 @@
+{
+  "version": "v3",
+  "tau": 20.0,
+  "momentum_threshold": -0.05,
+  "vol_target": 0.1,
+  "invested_fraction": 0.8,
+  "rebalance_band": 0.0,
+  "structure": "core_tilt",
+  "core": {
+    "SPY": 0.16,
+    "EFA": 0.06,
+    "EEM": 0.04,
+    "IEF": 0.14,
+    "TLT": 0.1,
+    "SHY": 0.06,
+    "GLD": 0.14,
+    "DBC": 0.1
+  },
+  "tilt_scale": 0.35,
+  "tilt_cap": 0.07,
+  "tilt_budget": 0.3,
+  "confidence": "margin",
+  "low_conf_cash": 0.1,
+  "trend_overlay": "sma10m",
+  "vol_scope": "risk",
+  "dd_steps": [
+    [
+      0.1,
+      0.75
+    ],
+    [
+      0.15,
+      0.5
+    ]
+  ],
+  "asset_band": 0.02,
+  "trade_rate": 0.5,
+  "created": "2026-12-10",
+  "notes": "Issue #10: v2 (core + tilt) + standard risk layer chosen from the literature before any backtest: Faber 10-month SMA overlay per asset (momentum_threshold only switches it on), vol target 10% applied to equities/crypto only (Harvey et al. 2018), drawdown steps 10% -> 75% exposure, 15% -> 50% (from the config's own lifetime high), 2pp per-asset no-trade band and half-way partial rebalance (Garleanu-Pedersen).",
+  "extra": {}
+}

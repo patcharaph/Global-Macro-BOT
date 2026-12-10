@@ -10,11 +10,12 @@ Thresholds (conservative for Phase 3 validation):
   - Portfolio floor:          $1,000 (hard minimum before executor runs)
 
 Portfolio value history is persisted to Supabase series "ibkr_portfolio_value".
-HWM is derived on-the-fly as the running max of that series.
+HWM is the max of that series over its whole life (issue #10; was 54 weeks).
+FAIL-CLOSED: if the history cannot be read, trading halts (was: allowed).
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 import pandas as pd
 from loguru import logger
@@ -25,7 +26,7 @@ _DD_LIMIT_PCT   = 15.0      # drawdown from HWM that triggers halt
 _WK_LOSS_PCT    = 8.0       # single-week loss that triggers halt
 _MIN_VALUE_USD  = 1_000.0   # hard portfolio floor (already checked in executor at $50)
 _HISTORY_KEY    = "ibkr_portfolio_value"
-_HISTORY_WEEKS  = 54        # how far back to load for HWM computation
+_HISTORY_START  = "2000-01-01"   # lifetime high-water mark
 
 
 class RiskGuardTripped(Exception):
@@ -50,8 +51,7 @@ def check_guards(portfolio_value: float) -> None:
         )
 
     try:
-        start = str(date.today() - timedelta(weeks=_HISTORY_WEEKS))
-        hist = read_series(_HISTORY_KEY, start=start)
+        hist = read_series(_HISTORY_KEY, start=_HISTORY_START)
 
         if hist.empty:
             logger.info("risk_guards: no prior history — skipping drawdown and weekly checks (first run)")
@@ -89,8 +89,8 @@ def check_guards(portfolio_value: float) -> None:
     except RiskGuardTripped:
         raise
     except Exception as exc:
-        # Data read failure → log warning but allow trading (fail-open on data errors)
-        logger.warning(f"risk_guards: history check failed ({exc}) — allowing execution")
+        # Cannot verify drawdown / weekly loss → do not trade (fail-closed)
+        raise RiskGuardTripped(f"risk check could not run ({exc}) — halting (fail-closed)") from exc
 
     logger.info("risk_guards: all guards PASSED")
 

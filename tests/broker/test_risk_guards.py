@@ -109,11 +109,22 @@ def test_no_history_passes_all_guards(mock_read):
     check_guards(5_000.0)  # no history → only floor guard applies
 
 
-# ── Data error → fail-open ────────────────────────────────────────────────────
+# ── Data error → fail-closed (issue #10) ──────────────────────────────────────
 
 @patch("flowmacro.broker.risk_guards.read_series", side_effect=Exception("Supabase timeout"))
-def test_data_read_error_allows_execution(mock_read):
-    check_guards(10_000.0)  # data error → fail-open, should not raise
+def test_data_read_error_halts_execution(mock_read):
+    with pytest.raises(RiskGuardTripped, match="fail-closed"):
+        check_guards(10_000.0)
+
+
+@patch("flowmacro.broker.risk_guards.read_series")
+def test_hwm_is_lifetime_not_last_year(mock_read):
+    """A peak two years ago still counts: read from the start of history."""
+    idx = pd.to_datetime(["2024-01-05", "2025-06-06", "2026-12-04"])
+    mock_read.return_value = pd.Series([20_000.0, 17_000.0, 16_500.0], index=idx)
+    with pytest.raises(RiskGuardTripped, match="Drawdown"):
+        check_guards(16_400.0)   # −18% from the 2024 peak
+    assert mock_read.call_args.kwargs["start"] <= "2000-01-01"
 
 
 # ── record_value ──────────────────────────────────────────────────────────────
