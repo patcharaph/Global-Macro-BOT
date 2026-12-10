@@ -1,0 +1,335 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-10T22:57:07+07:00",
+  "job": "daily",
+  "recommendation": {
+    "run_date": "2026-12-04",
+    "regime": "REFLATION",
+    "v3_dominant_prob_pct": 29.6,
+    "v2_classifier": null,
+    "v2_distance": null,
+    "regime_probabilities": {
+      "GOLDILOCKS": 0.3125,
+      "REFLATION": 0.514,
+      "STAGFLATION": 0.0964,
+      "DEFLATION": 0.0771
+    },
+    "weights_after_filters": {
+      "BTC-USD": 0.0219,
+      "DBC": 0.1773,
+      "EEM": 0.0717,
+      "EFA": 0.0375,
+      "GLD": 0.0421,
+      "IEF": 0.0193,
+      "IWM": 0.0786,
+      "QQQ": 0.025,
+      "SHY": 0.0077,
+      "SLV": 0.0039,
+      "SPY": 0.1242,
+      "TLT": 0.0231,
+      "UUP": 0.0251
+    },
+    "cash": 0.3427
+  },
+  "data_freshness": {
+    "score_pct": 51.4,
+    "fresh": 19,
+    "total": 37,
+    "stale": [
+      "A191RL1Q225SBEA",
+      "BAA10Y",
+      "BTC-USD",
+      "CPIAUCSL",
+      "ICSA",
+      "IPMAN",
+      "T10Y2Y",
+      "T5YIE",
+      "UNRATE",
+      "cot_crude_net",
+      "cot_crude_netoi",
+      "cot_gold_net",
+      "cot_gold_netoi",
+      "cot_sp500_net",
+      "cot_sp500_netoi",
+      "cot_treasury10y_net",
+      "cot_treasury10y_netoi",
+      "cpi_yoy"
+    ],
+    "series": {
+      "A191RL1Q225SBEA": {
+        "source": "fred",
+        "as_of": "2026-07-01",
+        "age_days": 162,
+        "max_age_days": 100,
+        "fresh": false
+      },
+      "BAA10Y": {
+        "source": "fred",
+        "as_of": "2026-12-02",
+        "age_days": 8,
+        "max_age_days": 5,
+        "fresh": false
+      },
+      "BTC-USD": {
+        "source": "binance",
+        "as_of": "2026-09-24",
+        "age_days": 77,
+        "max_age_days": 3,
+        "fresh": false
+      },
+      "CPIAUCSL": {
+        "source": "fred",
+        "as_of": "2026-10-01",
+        "age_days": 70,
+        "max_age_days": 45,
+        "fresh": false
+      },
+      "DBC": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "EEM": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "EFA": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "GLD": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "ICSA": {
+        "source": "fred",
+        "as_of": "2026-11-28",
+        "age_days": 12,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "IEF": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "IPMAN": {
+        "source": "fred",
+        "as_of": "2026-10-01",
+        "age_days": 70,
+        "max_age_days": 45,
+        "fresh": false
+      },
+      "IWM": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "QQQ": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "SHY": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "SLV": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "SPY": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "T10Y2Y": {
+        "source": "fred",
+        "as_of": "2026-12-03",
+        "age_days": 7,
+        "max_age_days": 5,
+        "fresh": false
+      },
+      "T5YIE": {
+        "source": "fred",
+        "as_of": "2026-12-03",
+        "age_days": 7,
+        "max_age_days": 5,
+        "fresh": false
+      },
+      "TLT": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "UNRATE": {
+        "source": "fred",
+        "as_of": "2026-10-01",
+        "age_days": 70,
+        "max_age_days": 45,
+        "fresh": false
+      },
+      "UUP": {
+        "source": "yfinance",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "copper_gold": {
+        "source": "yfinance (derived)",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "cot_crude_net": {
+        "source": "cftc",
+        "as_of": "2026-11-24",
+        "age_days": 16,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "cot_crude_netoi": {
+        "source": "cftc",
+        "as_of": null,
+        "age_days": null,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "cot_gold_net": {
+        "source": "cftc",
+        "as_of": "2026-11-24",
+        "age_days": 16,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "cot_gold_netoi": {
+        "source": "cftc",
+        "as_of": null,
+        "age_days": null,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "cot_sp500_net": {
+        "source": "cftc",
+        "as_of": "2026-11-24",
+        "age_days": 16,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "cot_sp500_netoi": {
+        "source": "cftc",
+        "as_of": null,
+        "age_days": null,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "cot_treasury10y_net": {
+        "source": "cftc",
+        "as_of": "2026-11-24",
+        "age_days": 16,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "cot_treasury10y_netoi": {
+        "source": "cftc",
+        "as_of": null,
+        "age_days": null,
+        "max_age_days": 10,
+        "fresh": false
+      },
+      "cpi_yoy": {
+        "source": "fred",
+        "as_of": "2026-10-01",
+        "age_days": 70,
+        "max_age_days": 45,
+        "fresh": false
+      },
+      "dxy_trend": {
+        "source": "yfinance (derived)",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      },
+      "growth_score": {
+        "source": "pipeline",
+        "as_of": "2026-12-04",
+        "age_days": 6,
+        "max_age_days": 10,
+        "fresh": true
+      },
+      "inflation_score": {
+        "source": "pipeline",
+        "as_of": "2026-12-04",
+        "age_days": 6,
+        "max_age_days": 10,
+        "fresh": true
+      },
+      "regime_code": {
+        "source": "pipeline",
+        "as_of": "2026-12-04",
+        "age_days": 6,
+        "max_age_days": 10,
+        "fresh": true
+      },
+      "regime_confidence": {
+        "source": "pipeline",
+        "as_of": "2026-12-04",
+        "age_days": 6,
+        "max_age_days": 10,
+        "fresh": true
+      },
+      "spy_200ma": {
+        "source": "yfinance (derived)",
+        "as_of": "2026-12-10",
+        "age_days": 0,
+        "max_age_days": 3,
+        "fresh": true
+      }
+    }
+  },
+  "labels": {
+    "regime": "V3 dominant regime (highest softmax probability) — drives the allocation",
+    "v3_dominant_prob_pct": "Probability of that regime, 0–100",
+    "v2_distance": "V2 classifier |growth-50| + |inflation-50|, 0–100 (secondary)",
+    "as_of": "Date of the latest stored observation (not its release date)"
+  },
+  "disclaimer": "Research output, not investment advice.",
+  "run": {
+    "trigger": "workflow_dispatch",
+    "cron": null,
+    "scheduled_for": null,
+    "started_at": "2026-12-10T15:56:51+00:00",
+    "finished_at": "2026-12-10T15:57:07+00:00",
+    "delay_minutes": null
+  }
+}
