@@ -1,8 +1,8 @@
 """
-XGBoost v2 feature engineering — 14 new leading/price indicators.
+XGBoost v2 feature engineering — 13 leading/price indicators.
 
-Group 2 — Macro Leading (5):
-  hy_spread_pr, tips_breakeven_5y_pr, china_pmi_pr,
+Group 2 — Macro Leading (4; china_pmi_pr removed 2026-12, source discontinued):
+  hy_spread_pr, tips_breakeven_5y_pr,
   copper_gold_ratio_pr, policy_forward_signal_pr
 
 Group 3 — Price-Based Leading (9):
@@ -14,7 +14,7 @@ Rules (from spec):
   FRED series         → percentile_rank(260W)  before storing
   Price returns       → pct_change(N weeks) first, then percentile_rank
   Momentum (4W delta) → raw delta, NO percentile_rank
-  China PMI (monthly) → resample("W-FRI").last().ffill()
+  FRED source older than MAX_SOURCE_AGE_DAYS → skipped (never ffill a dead series)
   FRED failure        → log warning + skip (don't raise)
   yfinance            → retry 3× with exponential backoff
 """
@@ -62,23 +62,34 @@ def _fetch_yf_weekly(ticker: str, start: str, end: str | None = None) -> pd.Seri
             delay *= 2
 
 
+MAX_SOURCE_AGE_DAYS = 120   # a monthly series is ~1-2 months behind; older = discontinued
+
+
 def _fetch_fred_weekly(series_id: str, start: str, end: str | None = None) -> pd.Series:
     """Fetch FRED series → resample W-FRI → ffill.
-    Returns empty Series on failure (log warning, don't raise).
+    Returns empty Series on failure (log warning, don't raise), and also when
+    the series has stopped updating: forward-filling a discontinued series
+    would feed the model a frozen value forever (BSCICP03CNM665S ended 2024-01).
     """
     try:
         from flowmacro.data.sources.fred import fetch_series
-        raw = fetch_series(series_id, start=start, end=end)
+        raw = fetch_series(series_id, start=start, end=end).dropna()
+        asof = pd.Timestamp(end) if end else pd.Timestamp.today().normalize()
+        if raw.empty or (asof - raw.index.max()).days > MAX_SOURCE_AGE_DAYS:
+            last = raw.index.max().date() if not raw.empty else None
+            logger.warning(f"FRED {series_id} skipped: last observation {last} is older than "
+                           f"{MAX_SOURCE_AGE_DAYS} days (discontinued?)")
+            return pd.Series(dtype=float, name=series_id)
         return raw.resample("W-FRI").last().ffill()
     except Exception as exc:
         logger.warning(f"FRED {series_id} skipped: {exc}")
         return pd.Series(dtype=float, name=series_id)
 
 
-# ── Group 2: Macro Leading (5 features) ──────────────────────────────────────
+# ── Group 2: Macro Leading (4 features) ──────────────────────────────────────
 
 def build_macro_leading(start: str, end: str | None = None) -> pd.DataFrame:
-    """Fetch and compute 5 macro leading features (Group 2)."""
+    """Fetch and compute 4 macro leading features (Group 2)."""
     frames: dict[str, pd.Series] = {}
 
     # hy_spread_pr: Moody's Baa credit spread over 10Y Treasury — leads recession 6–12M
@@ -93,11 +104,10 @@ def build_macro_leading(start: str, end: str | None = None) -> pd.DataFrame:
     if not s.empty:
         frames["tips_breakeven_5y_pr"] = percentile_rank(s)
 
-    # china_pmi_pr: OECD Composite Leading Indicator for China (monthly → W-FRI ffill)
-    # Note: CPMINDXM does not exist on FRED; BSCICP03CNM665S is the OECD CLI for China
-    s = _fetch_fred_weekly("BSCICP03CNM665S", start, end)
-    if not s.empty:
-        frames["china_pmi_pr"] = percentile_rank(s)
+    # china_pmi_pr was removed: its source BSCICP03CNM665S (OECD business
+    # confidence for China — not a PMI and not the CLI) stopped at 2024-01, so
+    # the feature was NaN in every live week since. EEM/copper-gold carry the
+    # EM/industrial-cycle signal.
 
     # copper_gold_ratio_pr: Dr. Copper industrial cycle signal
     copper = _fetch_yf_weekly("HG=F", start, end)
@@ -107,8 +117,10 @@ def build_macro_leading(start: str, end: str | None = None) -> pd.DataFrame:
         frames["copper_gold_ratio_pr"] = percentile_rank(ratio)
 
     # policy_forward_signal_pr: 1Y Treasury - Fed Funds → market Fed-rate expectation
-    t1y = _fetch_fred_weekly("DGS1",     start, end)
-    ffr = _fetch_fred_weekly("FEDFUNDS", start, end)
+    # DFF (daily effective rate), not FEDFUNDS: the monthly series is published
+    # a month late, so 1Y - FEDFUNDS was NaN in every week the live job stored.
+    t1y = _fetch_fred_weekly("DGS1", start, end)
+    ffr = _fetch_fred_weekly("DFF",  start, end)
     if not t1y.empty and not ffr.empty:
         frames["policy_forward_signal_pr"] = percentile_rank((t1y - ffr).dropna())
 
@@ -152,7 +164,7 @@ def build_price_leading(start: str, end: str | None = None) -> pd.DataFrame:
 # ── Combined ─────────────────────────────────────────────────────────────────
 
 def build_features_v2(start: str, end: str | None = None) -> pd.DataFrame:
-    """Build all 14 Group 2 + Group 3 features. Returns weekly indexed DataFrame."""
+    """Build all 13 Group 2 + Group 3 features. Returns weekly indexed DataFrame."""
     logger.info(f"features_v2: fetching {start} → {end or 'today'}")
     macro = build_macro_leading(start=start, end=end)
     price = build_price_leading(start=start, end=end)
