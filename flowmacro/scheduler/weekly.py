@@ -1,3 +1,4 @@
+import os
 import sys
 from datetime import date, timedelta
 import pandas as pd
@@ -41,6 +42,10 @@ _REGIME_NAME = {v: k for k, v in _REGIME_CODE.items()}
 # (The old 25.0 threshold was for the V2 distance-from-centre figure.)
 _LOW_CONFIDENCE_THRESHOLD = 40.0
 _USE_ML_V2 = False   # flip to True after graduation + promote_model_v2.py
+# ML v1 shadow + Portfolio B (ML blend). Off since 2026-12-10: the blend did not
+# beat the rule-based portfolio out of sample (scripts/evaluate_ml_blend.py).
+# features_v2 keep being collected for future research.
+ML_SHADOW = os.getenv("FLOWMACRO_ML_SHADOW", "false").lower() == "true"
 
 # Live trading gate — set FLOWMACRO_LIVE_TRADING=true in GitHub Actions secrets to enable
 # Requires: IB Gateway running + IBKR_HOST/IBKR_PORT/IBKR_CLIENT_ID env vars
@@ -332,29 +337,31 @@ def run() -> None:
             str(date.today()), regime, regime_conf, growth, inflation
         )
 
-        # 5d. Shadow ML prediction (does not affect portfolio — logging only)
+        # 5d. Shadow ML prediction (retired 2026-12: failed graduation, see reports/ml_blend_eval.md;
+        #     FLOWMACRO_ML_SHADOW=true turns it, and Portfolio B, back on)
         ml_regime = None
         ml_confidence = None
-        try:
-            from flowmacro.regime.ml_predictor import predict_ml
-            from flowmacro.data.store import upsert_ml_regime_history
-            ml_features = {**normalized_latest, "growth_score": growth, "inflation_score": inflation}
-            ml_regime, ml_confidence = predict_ml(ml_features)
-            # ML graduation tracks agreement with the V2 rule-based classifier
-            # it was benchmarked against; unchanged by issue #5.
-            agrees = ml_regime == result.regime
-            upsert_ml_regime_history(str(date.today()), ml_regime, ml_confidence, result.regime)
-            logger.info(
-                f"ML shadow: regime={ml_regime} confidence={ml_confidence:.1f} "
-                f"agrees_with_rb={agrees}"
-            )
-        except Exception as exc:
-            logger.error(f"ML shadow failed: {exc}")
+        if ML_SHADOW:
             try:
-                from flowmacro.alerts.gmail import send_alert
-                send_alert("FlowMacro ML Shadow FAILED", str(exc))
-            except Exception:
-                pass
+                from flowmacro.regime.ml_predictor import predict_ml
+                from flowmacro.data.store import upsert_ml_regime_history
+                ml_features = {**normalized_latest, "growth_score": growth, "inflation_score": inflation}
+                ml_regime, ml_confidence = predict_ml(ml_features)
+                # ML graduation tracks agreement with the V2 rule-based classifier
+                # it was benchmarked against; unchanged by issue #5.
+                agrees = ml_regime == result.regime
+                upsert_ml_regime_history(str(date.today()), ml_regime, ml_confidence, result.regime)
+                logger.info(
+                    f"ML shadow: regime={ml_regime} confidence={ml_confidence:.1f} "
+                    f"agrees_with_rb={agrees}"
+                )
+            except Exception as exc:
+                logger.error(f"ML shadow failed: {exc}")
+                try:
+                    from flowmacro.alerts.gmail import send_alert
+                    send_alert("FlowMacro ML Shadow FAILED", str(exc))
+                except Exception:
+                    pass
 
         # 5b. Paper trading — update persistent virtual portfolio
         paper_summary = ""

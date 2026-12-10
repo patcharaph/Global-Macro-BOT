@@ -1109,7 +1109,7 @@ with tab_ml:
 
     with ml_l:
         st.markdown("#### ML Shadow Mode")
-        st.caption("XGBoost run ควบคู่ rule-based ทุกศุกร์ — ยังไม่กระทบ portfolio จนกว่าจะผ่าน graduation")
+        st.caption("ปลด ML shadow และ Portfolio B แล้ว (10 ธ.ค. 2026): การผสม ML ไม่ได้ทำให้พอร์ตดีกว่า rule-based แบบ out-of-sample (reports/ml_blend_eval.md) ข้อมูลด้านล่างเป็นประวัติถึงวันนั้น เปิดใหม่ได้ด้วย FLOWMACRO_ML_SHADOW=true")
 
         if not _ml_shad.get("active"):
             st.warning("ML shadow unavailable — check regime_history_ml table.")
