@@ -1,0 +1,69 @@
+SUBJECT: [FlowMacro] 2026-12-11 | REFLATION (p=51%, up 6pp from 45%) | สัญญาณ: กลาง | เปลี่ยนพอร์ต 8.0%
+
+1) ACTION: ปรับพอร์ต 8.0%: เพิ่ม QQQ +5.0pp, DBC +1.0pp / ลด SLV -2.0pp, EEM -2.0pp  (มุมมองของโมเดล ไม่ใช่คำแนะนำส่วนบุคคล)
+
+2) ความเชื่อมั่น (นิยามเดียว: ความน่าจะเป็นของ regime อันดับ 1)
+  REFLATION 51.4% | ห่างจากอันดับ 2 (GOLDILOCKS 31.3%) 20.1pp | ระดับ: กลาง (MODERATE, strength 35%)
+  REFLATION    51.4%  ##########
+  GOLDILOCKS   31.3%  ######
+  STAGFLATION   9.6%  ##
+  DEFLATION     7.7%  ##
+  ! AI thesis มั่นใจต่ำ (3/10) แต่สัญญาณโมเดล = กลาง - สัดส่วนข้อ 4 มาจากโมเดล thesis ไม่ได้เปลี่ยนสัดส่วน
+
+3) เปลี่ยนอะไรจากสัปดาห์ก่อน
+  Regime: REFLATION -> REFLATION (ไม่เปลี่ยน)
+  p(REFLATION): up 6pp from 45%
+  สัดส่วนที่เปลี่ยน >= 0.5pp: QQQ +5.0pp, CASH -3.0pp, SLV -2.0pp, EEM -2.0pp, DBC +1.0pp, SPY +1.0pp
+  Turnover 8.0% -> est. cost 0.040% (0.1% round-trip (5 bps per side) on turnover)
+  Filters ที่ทำงานสัปดาห์นี้:
+    trend overlay (dual): EEM 20.0% -> 10.0%
+    trend overlay (dual): QQQ 10.0% -> 5.0%
+
+4) สัดส่วนสุดท้าย (config v1; ชุดเดียวกับที่ paper ใช้)
+  Asset                    held     ret wk     new      chg
+  SPY  S&P 500            17.0%     +0.85%   18.0%   +1.0pp
+  DBC  Commodities        15.0%     +0.40%   16.0%   +1.0pp
+  EEM  EM Stocks          12.0%     -1.20%   10.0%   -2.0pp
+  GLD  Gold                8.0%     +1.10%    8.0%        =
+  QQQ  Nasdaq 100          0.0%          -    5.0%   +5.0pp
+  BTC  Bitcoin             2.2%  ไม่มีข้อมูล    2.2%        =
+  SLV  Silver              2.0%     +2.05%    0.0%   -2.0pp
+  CASH                    43.8%          -   40.8%   -3.0pp
+  (config v1: ทั้งพอร์ตมาจาก regime blend ไม่มี core แยก)
+
+5) Data as-of
+  Prices: close of 2026-12-10
+  Indicator             series                 data date   published     age
+  yield_curve           T10Y2Y                 2026-12-09  2026-12-10     1d
+  industrial_production IPMAN                  2026-10-01  2026-11-17    24d
+  cot_gold              cot_gold_netoi         2026-12-02  2026-12-05     6d
+  spy_200ma             spy_200ma              2026-06-05  2026-06-05   189d  STALE - not scored
+  Data quality: 3/4 indicators in the score (1 stale/missing)
+
+6) อะไรจะทำให้เปลี่ยนมุมมอง (regime อันดับ 1 เปลี่ยนเมื่อคะแนนข้ามเส้น 50)
+  Growth 74.6: ต่ำกว่า 50 (-24.6) -> STAGFLATION
+  Inflation 55.0: ต่ำกว่า 50 (-5.0) -> GOLDILOCKS
+  ใกล้เส้นเปลี่ยนที่สุด 5.0 คะแนน
+
+7) ผลงานหลังหักต้นทุน
+                                week      since 2026-06-12
+  Paper (after costs)         -0.42%                -1.56%
+  60/40 SPY/AGG               +0.31%                +2.10%
+  Core mix (no tilt)          +0.12%                +1.05%
+  Paper value $2,953.12 | max drawdown 6.3% | rebalance cost this week 0.040%
+
+8) AI thesis (อธิบายสัดส่วนข้อ 4 ไม่ได้เปลี่ยนสัดส่วน)
+  conviction 3/10
+  คำแนะนำ:   ไม่ควร position aggressively
+  เหตุผล:     growth แข็งแต่เงินเฟ้อใกล้ 50
+  ความเสี่ยง: regime อาจกลับเป็น GOLDILOCKS
+  ! AI thesis มั่นใจต่ำ (3/10) แต่สัญญาณโมเดล = กลาง - สัดส่วนข้อ 4 มาจากโมเดล thesis ไม่ได้เปลี่ยนสัดส่วน
+
+--------------------------------------------
+Technical details
+  Alert reason: routine weekly update — no regime change, confidence normal
+  Growth score 74.6 | Inflation score 55.0 (0-100, 50 = neutral)
+  Calibrated p(REFLATION) 97% (tau 3.5, reports/calibration.md) - shown only, not traded
+  V2 classifier: REFLATION (distance from centre 30.0 / 100)
+
+_ข้อเสนอของระบบอัตโนมัติ ไม่ใช่คำแนะนำการลงทุนส่วนบุคคล_

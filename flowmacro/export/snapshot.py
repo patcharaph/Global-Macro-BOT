@@ -27,6 +27,14 @@ from flowmacro.regime.indicators import STALE_THRESHOLD_DAYS, stale_threshold
 BANGKOK = ZoneInfo("Asia/Bangkok")
 SCHEMA_VERSION = 1
 PUBLIC_JSON = Path(__file__).resolve().parents[2] / "public" / "latest.json"
+WEEKLY_EMAIL_TXT = PUBLIC_JSON.parent / "weekly_email.txt"
+
+
+def write_weekly_email(subject: str, body: str, path: Path = WEEKLY_EMAIL_TXT) -> Path:
+    """The last weekly email, committed by the workflow and shown on the dashboard (issue #13)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{subject}\n\n{body}\n", encoding="utf-8")
+    return path
 
 _REGIME_NAME = {1: "GOLDILOCKS", 2: "REFLATION", 3: "STAGFLATION", 4: "DEFLATION", 0: "TRANSITIONING"}
 _PROB_SERIES = {

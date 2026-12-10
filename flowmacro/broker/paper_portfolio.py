@@ -111,20 +111,35 @@ def update(
     today: date,
     new_weights: dict[str, float] | None = None,
 ) -> str:
+    """Update the paper portfolio for today's run; return the text summary.
+
+    See update_result() for the structured version the weekly email uses.
+    """
+    return format_summary(update_result(current_regime, today, new_weights))
+
+
+def update_result(
+    current_regime: str,
+    today: date,
+    new_weights: dict[str, float] | None = None,
+) -> dict | None:
     """
     Update paper portfolio for today's weekly run.
 
     new_weights: this week's final recommended weights (what the portfolio
     rebalances into now). Used only for the turnover cost; they earn returns
     from next week on.
-    Returns a formatted summary for the weekly email.
+    Returns {"status": "initialised" | "updated" | "skipped", ...}, or None if
+    the state could not be read. "updated" carries value, week/total %, cost,
+    per-asset returns (None = no price, issue #13), the 60/40 and core mix
+    over the same week and since start, and the max drawdown.
     """
     # ── Read last stored state ────────────────────────────────────────────────
     try:
         value_series = read_series(_VALUE_SERIES, start="2020-01-01")
     except Exception as exc:
         logger.warning(f"Paper portfolio: could not read state: {exc}")
-        return ""
+        return None
 
     # ── First run: initialise ─────────────────────────────────────────────────
     if value_series.empty:
@@ -132,19 +147,14 @@ def update(
         upsert_series(_VALUE_SERIES, pd.Series(
             [_INITIAL_CASH], index=[pd.Timestamp(today)]
         ))
-        return (
-            f"Paper Portfolio (INITIALISED)\n"
-            f"  Start value:  ${_INITIAL_CASH:,.2f}\n"
-            f"  Regime today: {current_regime}\n"
-            f"  P&L tracking begins next week"
-        )
+        return {"status": "initialised", "value": _INITIAL_CASH, "regime": current_regime}
 
     last_date  = value_series.last_valid_index()
     last_value = float(value_series.loc[last_date])
 
     if (today - last_date.date()).days < 1:
         logger.info("Paper portfolio: already updated today — skipping")
-        return ""
+        return {"status": "skipped"}
 
     # ── Compute return: last week's held weights × actual price moves ────────
     last_regime = _last_regime_from_supabase(last_date.date())
@@ -160,9 +170,11 @@ def update(
         logger.warning("Paper portfolio: no stored final weights for last run — using fallback weights")
 
     portfolio_return = 0.0
-    ticker_returns: dict[str, float] = {}
+    ticker_returns: dict[str, float | None] = {}
 
     for ticker, w in weights.items():
+        if ticker.upper() == "CASH" or not w:
+            continue
         p0 = _price_on(ticker, last_date.date())
         p1 = _price_on(ticker, today)
         if p0 and p1 and p0 > 0:
@@ -170,11 +182,11 @@ def update(
             portfolio_return += w * r
             ticker_returns[ticker] = round(r * 100, 2)
         else:
+            ticker_returns[ticker] = None
             logger.warning(f"Paper portfolio: missing price for {ticker} — treating as 0% return")
 
     cost      = turnover_cost(weights, new_weights)
     new_value = last_value * (1 + portfolio_return) * (1 - cost)
-    week_pnl  = new_value - last_value
     week_pct  = (new_value / last_value - 1) * 100
     total_pct = (new_value / _INITIAL_CASH - 1) * 100
 
@@ -185,16 +197,70 @@ def update(
 
     upsert_series(_VALUE_SERIES, pd.Series([new_value], index=[pd.Timestamp(today)]))
 
-    # ── Format email summary ──────────────────────────────────────────────────
+    values = pd.concat([value_series.dropna(), pd.Series([new_value], index=[pd.Timestamp(today)])])
+    values = values[~values.index.duplicated(keep="last")].sort_index()
+    start_date = values.index[0].date()
+    return {
+        "status": "updated",
+        "value": new_value,
+        "week_pnl": new_value - last_value,
+        "week_pct": week_pct,
+        "total_pct": total_pct,
+        "cost_pct": cost * 100,
+        "regime_held": last_regime,
+        "regime_now": current_regime,
+        "held_weights": weights,
+        "asset_returns": ticker_returns,
+        "since": str(start_date),
+        "max_dd_pct": float((1 - values / values.cummax()).max() * 100),
+        **_comparison_returns(last_date.date(), start_date, today),
+    }
+
+
+def _comparison_returns(last: date, start: date, today: date) -> dict[str, float | None]:
+    """60/40 and the strategic core mix over this week and since the paper start
+    (buy-and-hold weights over the span; None when a price is missing)."""
+    from flowmacro.portfolio.conventions import BENCHMARK_6040
+    from flowmacro.portfolio.core_tilt import DEFAULT_CORE
+
+    def ret(weights: dict[str, float], d0: date, d1: date) -> float | None:
+        total = 0.0
+        for a, w in weights.items():
+            p0, p1 = _price_on(a, d0), _price_on(a, d1)
+            if not (p0 and p1 and p0 > 0):
+                return None
+            total += w * (p1 / p0 - 1)
+        return round(total * 100, 2)
+
+    return {
+        "bench_week_pct": ret(BENCHMARK_6040, last, today),
+        "bench_total_pct": ret(BENCHMARK_6040, start, today),
+        "core_week_pct": ret(DEFAULT_CORE, last, today),
+        "core_total_pct": ret(DEFAULT_CORE, start, today),
+    }
+
+
+def format_summary(res: dict | None) -> str:
+    """Plain-text summary (legacy email block, logs)."""
+    if not res or res["status"] == "skipped":
+        return ""
+    if res["status"] == "initialised":
+        return (
+            f"Paper Portfolio (INITIALISED)\n"
+            f"  Start value:  ${_INITIAL_CASH:,.2f}\n"
+            f"  Regime today: {res['regime']}\n"
+            f"  P&L tracking begins next week"
+        )
     pos_lines = (
-        "\n".join(f"    {t}: {r:+.2f}%" for t, r in sorted(ticker_returns.items()))
+        "\n".join(f"    {t}: " + ("no price" if r is None else f"{r:+.2f}%")
+                  for t, r in sorted(res["asset_returns"].items()))
         or "    (100% cash — TRANSITIONING)"
     )
     return (
         f"Paper Portfolio\n"
-        f"  Value:       ${new_value:,.2f}  (total {total_pct:+.2f}% since start)\n"
-        f"  Week P&L:    ${week_pnl:+,.2f}  ({week_pct:+.2f}%, after {cost*100:.3f}% rebalance cost)\n"
-        f"  Regime held: {last_regime}  →  now: {current_regime}\n"
+        f"  Value:       ${res['value']:,.2f}  (total {res['total_pct']:+.2f}% since start)\n"
+        f"  Week P&L:    ${res['week_pnl']:+,.2f}  ({res['week_pct']:+.2f}%, after {res['cost_pct']:.3f}% rebalance cost)\n"
+        f"  Regime held: {res['regime_held']}  →  now: {res['regime_now']}\n"
         f"  Returns this week:\n{pos_lines}"
     )
 

@@ -47,6 +47,21 @@ def compute_regime_probabilities(
     return probs
 
 
+# Signal strength — ONE definition for email, LINE and dashboard (issue #13).
+# strength = (p_top − 25%) / 75%: 0 when all four are equal, 1 when certain.
+# WEAK below 20% strength (p_top < 40%, the weekly job's low-confidence line).
+SIGNAL_LEVELS = (("WEAK", "อ่อน", 0.20), ("MODERATE", "กลาง", 0.50), ("STRONG", "แรง", float("inf")))
+
+
+def signal_level(probs: dict[str, float]) -> dict:
+    """{'level', 'level_th', 'strength', 'p_top', 'margin'} from the probabilities."""
+    p = sorted(probs.values(), reverse=True)
+    strength = max(0.0, (p[0] - 0.25) / 0.75)
+    level, level_th = next((en, th) for en, th, cut in SIGNAL_LEVELS if strength < cut)
+    return {"level": level, "level_th": level_th, "strength": strength,
+            "p_top": p[0], "margin": p[0] - (p[1] if len(p) > 1 else 0.0)}
+
+
 def dominant_regime(probs: dict[str, float]) -> tuple[str, float]:
     """The single canonical regime label: highest V3 softmax probability.
 

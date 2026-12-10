@@ -98,3 +98,31 @@ def stale_report(raws: dict[str, pd.Series], asof) -> list[dict]:
     out += [{"name": m, "series_id": by_name[m].series_id, "last_published": None,
              "age_days": None, "max_age_days": max_age_days(by_name[m].series_id)} for m in missing]
     return out
+
+
+def data_asof(raws: dict[str, pd.Series], asof, observed: dict[str, pd.Timestamp] | None = None) -> list[dict]:
+    """One row per indicator: data (observation) date, publication date, age, stale.
+
+    Publication dates come from the point-in-time series. Observation dates:
+    `observed[series_id]` when given (the weekly job passes the latest stored
+    observation for revised monthly/quarterly series), else publication date
+    minus the series' fixed release lag.
+    """
+    from flowmacro.data.point_in_time import lag_days
+    asof = pd.Timestamp(asof)
+    observed = observed or {}
+    rows = []
+    for ind in INDICATORS:
+        raw = raws.get(ind.name)
+        pubs = raw.index[raw.index <= asof] if raw is not None else []
+        if not len(pubs):
+            rows.append({"name": ind.name, "series_id": ind.series_id, "observed": None,
+                         "published": None, "age_days": None, "stale": True})
+            continue
+        pub = pubs[-1]
+        obs = observed.get(ind.series_id)
+        obs = pd.Timestamp(obs) if obs is not None else pub - pd.Timedelta(days=lag_days(ind.series_id))
+        age = (asof - pub).days
+        rows.append({"name": ind.name, "series_id": ind.series_id, "observed": obs.date(),
+                     "published": pub.date(), "age_days": age, "stale": age > max_age_days(ind.series_id)})
+    return rows

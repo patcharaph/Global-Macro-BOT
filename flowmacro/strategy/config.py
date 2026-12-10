@@ -239,29 +239,63 @@ def apply_config(
     per cfg.asset_band / cfg.trade_rate.
     drawdown: this config's drawdown from its lifetime high (for cfg.dd_steps).
     """
+    return apply_config_stages(cfg, probs, price_history, held, drawdown)[-1][1]
+
+
+def apply_config_stages(
+    cfg: StrategyConfig,
+    probs: dict[str, float],
+    price_history: pd.DataFrame | None,
+    held: dict[str, float] | None = None,
+    drawdown: float | None = None,
+) -> list[tuple[str, dict[str, float]]]:
+    """Every step of apply_config as (stage, weights after it); last = final.
+
+    Stages: regime (blend or core+tilt, invested scaling), trend overlay,
+    vol target, drawdown, rebalance (band / partial). Only steps that ran
+    are listed, so the email can say which one moved which asset (issue #13).
+    """
     w = pre_filter_weights(cfg, probs)
     if cfg.invested_fraction != _INVESTABLE:
         scale = cfg.invested_fraction / _INVESTABLE
         w = {a: v * scale for a, v in w.items()}
+    stages = [("regime", w)]
 
     if price_history is not None and not price_history.empty:
         ph = price_history[[c for c in price_history.columns if c in w]]
         if cfg.momentum_threshold is not None and ph.shape[1]:
             w = apply_trend_overlay(w, ph, cfg.trend_overlay, threshold=cfg.momentum_threshold)
+            stages.append((f"trend overlay ({cfg.trend_overlay})", w))
         if cfg.vol_target is not None and ph.shape[1]:
             rets = ph.pct_change().dropna()
             w = (apply_risk_vol_targeting(w, rets, target_vol=cfg.vol_target) if cfg.vol_scope == "risk"
                  else apply_vol_targeting(w, rets, target_vol=cfg.vol_target))
+            stages.append((f"vol target {cfg.vol_target:.0%}", w))
 
-    w = _scale_risk(w, drawdown_exposure(cfg, drawdown))
+    if cfg.dd_steps:
+        w = _scale_risk(w, drawdown_exposure(cfg, drawdown))
+        stages.append(("drawdown control", w))
 
     if held and cfg.rebalance_band > 0:
         assets = set(w) | set(held)
         if max(abs(w.get(a, 0.0) - held.get(a, 0.0)) for a in assets) <= cfg.rebalance_band:
-            return dict(held)
+            stages.append(("rebalance band (kept last week)", dict(held)))
+            return stages
     if held and (cfg.asset_band > 0 or cfg.trade_rate < 1):
         w = _partial_rebalance(cfg, w, held)
-    return w
+        stages.append(("no-trade band / partial rebalance", w))
+    return stages
+
+
+def filter_effects(stages: list[tuple[str, dict[str, float]]], min_change: float = 0.005) -> list[dict]:
+    """Which stage after the regime step moved which asset by ≥ min_change."""
+    out = []
+    for (_, before), (name, after) in zip(stages, stages[1:]):
+        for a in sorted((set(before) | set(after)) - {"Cash"}):
+            d = after.get(a, 0.0) - before.get(a, 0.0)
+            if abs(d) >= min_change:
+                out.append({"stage": name, "asset": a, "before": before.get(a, 0.0), "after": after.get(a, 0.0)})
+    return out
 
 
 # ── One decision function for live and backtest (issue #12) ──────────────────
@@ -293,12 +327,19 @@ def decide(
     The live weekly job and scripts/backtest.py both call exactly this, so a
     backtest week and the email for the same inputs give the same weights.
     """
+    probs, stages = decide_stages(cfg, growth, inflation, daily_prices, asof, held, drawdown, score_history)
+    return probs, stages[-1][1]
+
+
+def decide_stages(cfg, growth, inflation, daily_prices, asof, held=None, drawdown=None, score_history=None
+                  ) -> tuple[dict[str, float], list[tuple[str, dict[str, float]]]]:
+    """decide(), keeping every intermediate stage (for the email's filter notes)."""
     probs = regime_probs(cfg, growth, inflation, score_history)
     ph = None
     if daily_prices is not None and not daily_prices.empty:
         ph = weekly_price_history(daily_prices, asof)
         ph = ph if not ph.empty else None
-    return probs, apply_config(cfg, probs, ph, held=held, drawdown=drawdown)
+    return probs, apply_config_stages(cfg, probs, ph, held=held, drawdown=drawdown)
 
 
 def grid(base: StrategyConfig) -> list[StrategyConfig]:
