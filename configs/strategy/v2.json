@@ -1,0 +1,27 @@
+{
+  "version": "v2",
+  "tau": 20.0,
+  "momentum_threshold": -0.05,
+  "vol_target": 0.1,
+  "invested_fraction": 0.8,
+  "rebalance_band": 0.0,
+  "structure": "core_tilt",
+  "core": {
+    "SPY": 0.16,
+    "EFA": 0.06,
+    "EEM": 0.04,
+    "IEF": 0.14,
+    "TLT": 0.1,
+    "SHY": 0.06,
+    "GLD": 0.14,
+    "DBC": 0.1
+  },
+  "tilt_scale": 0.35,
+  "tilt_cap": 0.07,
+  "tilt_budget": 0.3,
+  "confidence": "margin",
+  "low_conf_cash": 0.1,
+  "created": "2026-12-10",
+  "notes": "Issue #9: strategic core (DEFAULT_CORE, All-Weather style) + regime tilt scaled by confidence (p_top - p_second), capped 7pp/asset and 30pp total; 10% extra cash at zero confidence. Parameters fixed a priori (mid-range of issue #9) before any backtest.",
+  "extra": {}
+}

@@ -35,7 +35,7 @@ Personal position trading bot ที่ตรวจจับ macro regime แล
 | **Growth สูง** | GOLDILOCKS | REFLATION |
 | **Growth ต่ำ** | DEFLATION  | STAGFLATION |
 
-**TRANSITIONING** — เกิดขึ้น naturally เมื่อ softmax entropy สูง (ไม่มี regime โดดเด่น) → portfolio drift ไปถือ defensive basket อัตโนมัติ
+**TRANSITIONING** — ไม่ได้ใช้ในการจัดสรรของ V3 (`compute_blended_weights` ตัดออก) ถ้าความน่าจะเป็นเท่ากันทั้ง 4 regime V3 (`v1`) ยังลงทุน 80% ตามค่าเฉลี่ยของ 4 ตะกร้า ไม่ได้ถอยไปตะกร้าป้องกัน ส่วนโครง core + tilt (`v2`) ความไม่แน่นอนทำให้ tilt หายและเพิ่มเงินสด แทนการใช้ป้าย TRANSITIONING
 
 ### V3 Regime Probabilities
 
@@ -49,16 +49,30 @@ w_asset = Σ_k (p_k × w_k_asset)
 
 ---
 
-## Backtest Results (V3 Walk-Forward)
+### Strategic core + tactical tilt (issue #9, config `v2` — shadow)
 
-Walk-forward: 5Y train / 2Y test / 1Y roll — 11 windows (2010–2026)
+```python
+# core: คงที่ ไม่เปลี่ยนตาม regime (หุ้น / พันธบัตรกลาง-ยาว / ทอง-สินค้าโภคภัณฑ์)
+# confidence c = p_top - p_second  (หรือ 1 - entropy)  ∈ [0, 1]
+w = core + clip(tilt_scale × c × (Σ_k p_k × basket_k - core), ±7pp/asset, Σ|tilt| ≤ 30pp)
+w = w × (1 - low_conf_cash × (1 - c))      # ไม่มั่นใจ → ถือเงินสดมากขึ้น
+```
 
-| Strategy | OOS Sharpe (mean) | OOS MaxDD (mean) |
-|----------|--------------------|------------------|
-| V2B (equal-weight, legacy) | 0.61 | ~14% |
-| **V3 (softmax blend)** | **1.06** | **8.8%** |
+ความน่าจะเป็นเท่ากันทั้ง 4 regime → c = 0 → พอร์ต = core + เงินสดตามกฎ (มีเทส) อีเมลรายสัปดาห์แสดง core vs tilt และ confidence ที่ใช้ `v2` รันแบบ shadow (paper only) คู่กับ `v1` ที่ยังใช้จริง การสลับต้องให้เจ้าของแก้ `configs/strategy/registry.json`
 
-Acceptance criteria: **8/8 PASS**
+สกุลเงินฐาน: คำนวณทั้งหมดเป็น USD ยังไม่รวมผล USD/THB (ยังเปิดอยู่ใน issue #9)
+
+## Backtest Results (official, point-in-time)
+
+จาก `scripts/backtest.py` / `scripts/compare_configs.py` (เส้นทางเดียวกับ live, ต้นทุน 0.1% round-trip) ช่วง 2010-01 → 2026-06 holdout ตั้งแต่ 2026-06-12 แยกไว้ ไม่ได้ใช้จูน
+
+| | CAGR | Sharpe | Max DD | turnover/ปี | holdout (26 สัปดาห์) |
+|---|---|---|---|---|---|
+| `v1` V3 blend (live) | 5.5% | 0.80 | 10.9% | 2.44× | −4.4% |
+| `v2` core + tilt (shadow) | 4.3% | 0.83 | 10.7% | 0.81× | −2.6% |
+| 60/40 SPY/AGG | 9.6% | 0.96 | 21.3% | — | −0.6% |
+
+ทั้งสอง config **ยังแพ้ 60/40** ทั้ง CAGR และ Sharpe ได้เปรียบเฉพาะ drawdown ตัวเลขล่าสุดอยู่ใน `reports/` (ตัวเลข V3 walk-forward เดิม Sharpe 1.06 มาจาก backtest ที่เห็นข้อมูลล่วงหน้า เลิกอ้างแล้ว)
 
 ---
 

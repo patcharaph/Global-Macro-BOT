@@ -334,6 +334,13 @@ def run() -> None:
         # 5g. Strategy ledger (issue #8): live config + every shadow config,
         #     same return/cost/benchmark accounting, one row each per week
         _shadow_lines: list[str] = []
+        # Core vs tilt breakdown (issue #9): active config if core_tilt,
+        # otherwise each core_tilt shadow, clearly marked paper-only
+        from flowmacro.portfolio.core_tilt import format_breakdown
+        _core_tilt_sections: list[str] = []
+        _act_expl = strategy_config.explain(_cfg, regime_probs)
+        if _act_expl:
+            _core_tilt_sections.append(format_breakdown(_act_expl, _cfg.version, "(live)"))
         try:
             from flowmacro.strategy import ledger
             from flowmacro.broker.paper_portfolio import _price_on
@@ -342,6 +349,9 @@ def run() -> None:
             for _sc in strategy_config.shadows():
                 _sp = strategy_config.regime_probs(_sc, growth, inflation)
                 _sr, _sconf = dominant_regime(_sp)
+                _sx = strategy_config.explain(_sc, _sp)
+                if _sx:
+                    _core_tilt_sections.append(format_breakdown(_sx, _sc.version, "(shadow, paper only)"))
                 _sprev = ledger.last_row_before(_sc.version, date.today())
                 _, _sw = strategy_config.decide(
                     _sc, growth, inflation, daily_prices, pd.Timestamp(date.today()),
@@ -535,7 +545,8 @@ def run() -> None:
             f"Reason:          {reason}\n"
             f"Strategy config: {_cfg.version}\n"
             f"{_shadow_section}"
-            f"\nRegime Probabilities (V3 blend):\n{probs_lines}\n"
+            + "".join(f"\n{_s}\n" for _s in _core_tilt_sections)
+            + f"\nRegime Probabilities (V3 blend):\n{probs_lines}\n"
             f"Top 2: {top2_str}\n"
             f"\n{alloc_section}\n"
             f"\nIndicators ({len(normalized_latest)}): "

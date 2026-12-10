@@ -1,7 +1,20 @@
 {
   "active": "v1",
-  "shadow": [],
+  "shadow": [
+    "v2"
+  ],
   "history": [
-    {"date": "2026-06-11", "active": "v1", "by": "owner", "note": "V3 baseline"}
+    {
+      "date": "2026-06-11",
+      "active": "v1",
+      "by": "owner",
+      "note": "V3 baseline"
+    },
+    {
+      "date": "2026-12-10",
+      "shadow_added": "v2",
+      "by": "Claude for owner (issue #9)",
+      "note": "core + confidence-scaled tilt; paper only, v1 stays active until owner switches"
+    }
   ]
 }
