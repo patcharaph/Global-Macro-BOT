@@ -241,10 +241,12 @@ def run() -> None:
         else:
             logger.warning("No price history available — skipping momentum filter and vol targeting")
         _dd_live = _config_drawdown(_cfg)
-        _, blended_weights = strategy_config.decide(
+        _, _live_stages = strategy_config.decide_stages(
             _cfg, growth, inflation, daily_prices, pd.Timestamp(date.today()),
             held=_prev_weights or None, drawdown=_dd_live, score_history=score_history,
         )
+        blended_weights = _live_stages[-1][1]
+        _filter_effects = strategy_config.filter_effects(_live_stages)
         from flowmacro.portfolio.conventions import COST_LABEL, turnover as _turnover, turnover_cost as _tcost
         _live_turnover = _turnover(_prev_weights or None, blended_weights)
         _live_cost = _tcost(_prev_weights or None, blended_weights)
@@ -356,9 +358,11 @@ def run() -> None:
 
         # 5b. Paper trading — update persistent virtual portfolio
         paper_summary = ""
+        _paper: dict | None = None
         try:
-            from flowmacro.broker.paper_portfolio import update as paper_update
-            paper_summary = paper_update(regime, date.today(), new_weights=blended_weights)
+            from flowmacro.broker.paper_portfolio import format_summary, update_result
+            _paper = update_result(regime, date.today(), new_weights=blended_weights)
+            paper_summary = format_summary(_paper)
             if paper_summary:
                 logger.info(f"Paper portfolio updated:\n{paper_summary}")
         except Exception as exc:
@@ -515,95 +519,117 @@ def run() -> None:
         #    should_send=False (routine, no change)                          -> tagged Update.
         previous = _previous_regime()
         should_send, reason = _should_alert(regime, regime_conf, previous)
-        _tag = "ALERT" if should_send else "Update"
 
-        # 7. Generate AI thesis
-        thesis_body = ""
+        # 7. Weekly email (issue #13): one data object → flowmacro.alerts.weekly_email
+        from flowmacro.alerts.weekly_email import WeeklyEmailData, render, weight_moves
+        from flowmacro.regime.probabilities import signal_level
+        from flowmacro.regime.scoring import data_asof as _data_asof
+
+        # last week's stored probabilities (latest row in the 8 days before today)
+        _prev_probs = None
         try:
-            from flowmacro.thesis.generator import generate_thesis, save_thesis
-            thesis = generate_thesis(regime, regime_conf, growth, inflation)
-            save_thesis(thesis)
-            thesis_body = (
-                f"\n\n{'─'*40}\n"
-                f"AI THESIS (conviction {thesis.conviction}/10)\n"
-                f"คำแนะนำ:   {thesis.recommendation}\n"
-                f"เหตุผล:     {thesis.reasoning}\n"
-                f"ความเสี่ยง: {thesis.risks}"
+            _pp_vals = {}
+            for _r in regime_probs:
+                _s = read_series(f"regime_prob_{_r.lower()}", start=str(date.today() - timedelta(days=8)),
+                                 end=str(date.today() - timedelta(days=1))).dropna()
+                if not _s.empty:
+                    _pp_vals[_r] = float(_s.iloc[-1])
+            _prev_probs = _pp_vals if len(_pp_vals) == len(regime_probs) else None
+        except Exception as exc:
+            logger.warning(f"Previous probabilities unavailable: {exc}")
+
+        # data dates: latest stored observation for revised monthly/quarterly series
+        _observed: dict = {}
+        from flowmacro.data.point_in_time import VINTAGE_SERIES
+        for _sid in (*VINTAGE_SERIES, "cpi_yoy"):
+            try:
+                _obs = read_series(_sid, start=str(date.today() - timedelta(days=400))).dropna()
+                if not _obs.empty:
+                    _observed[_sid] = _obs.index[-1]
+            except Exception:
+                pass
+        _asof_rows = _data_asof(_raws, _today, _observed)
+        _price_asof = None
+        if daily_prices is not None and "SPY" in daily_prices.columns and daily_prices["SPY"].notna().any():
+            _price_asof = daily_prices["SPY"].dropna().index[-1].date()
+
+        _email = WeeklyEmailData(
+            run_date=date.today(),
+            config_version=_cfg.version,
+            regime=regime,
+            probs=regime_probs,
+            growth=growth,
+            inflation=inflation,
+            weights=blended_weights,
+            prev_regime=previous,
+            prev_probs=_prev_probs,
+            prev_weights=_prev_weights or None,
+            asset_returns=(_paper or {}).get("asset_returns", {}),
+            filter_effects=_filter_effects,
+            core_tilt=strategy_config.explain(_cfg, regime_probs),
+            turnover=_live_turnover,
+            cost=_live_cost,
+            cost_label=COST_LABEL,
+            price_asof=_price_asof,
+            data_asof=_asof_rows,
+            n_indicators_used=len(normalized_latest),
+            paper=_paper if (_paper or {}).get("status") == "updated" else None,
+            calibrated={"tau": _cal_tau, "p": _cp[regime]} if _cal_line else None,
+            smoothing_weeks=_cfg.prob_smoothing,
+            alert=should_send,
+            alert_reason=reason,
+        )
+
+        # AI thesis: explains the model's allocation, gets everything above
+        try:
+            from flowmacro.thesis.generator import generate_thesis, save_thesis, thesis_context
+            _sig = signal_level(regime_probs)
+            _ctx = thesis_context(
+                regime_probs, f"{_sig['level']} ({_sig['level_th']})", blended_weights,
+                ", ".join(f"{a} {(n - o) * 100:+.1f}pp" for a, o, n in weight_moves(_email)),
+                [r["name"] for r in _asof_rows if r["stale"]],
+                {k: v for k, v in normalized_latest.items() if k.startswith("cot_")},
             )
+            thesis = generate_thesis(regime, regime_conf, growth, inflation, context=_ctx)
+            save_thesis(thesis)
+            _email.thesis = {"conviction": thesis.conviction, "recommendation": thesis.recommendation,
+                             "reasoning": thesis.reasoning, "risks": thesis.risks}
             logger.info(f"Thesis generated: conviction={thesis.conviction}/10")
         except Exception as exc:
             logger.warning(f"Thesis generation skipped: {exc}")
 
-        from flowmacro.alerts.gmail import send_alert
-        prev_str = previous or "unknown"
-        paper_section = f"\n\n{'─'*40}\n{paper_summary}" if paper_summary else ""
-        _exec_section = ""
+        # Technical details, after the eight sections
+        _tech = [f"V2 classifier: {result.regime} (distance from centre {result.confidence:.1f} / 100)",
+                 f"Strategy config {_cfg.version}: {_cfg.params()}"]
+        if _cfg.dd_steps:
+            _tech.append(f"Drawdown control: {_dd_live*100:.1f}% below lifetime high -> exposure x"
+                         f"{strategy_config.drawdown_exposure(_cfg, _dd_live):.2f}")
+        if ml_regime is not None:
+            _tech.append(f"ML shadow: {ml_regime} (confidence {ml_confidence:.1f})")
+        if _pb_weights_final:
+            _tech.append("Portfolio B (ML blend, virtual): " + ", ".join(
+                f"{a} {w*100:.1f}%" for a, w in sorted(_pb_weights_final.items(), key=lambda kv: -kv[1])
+                if a.upper() != "CASH" and w >= 0.005))
+        if _shadow_lines:
+            _tech += ["Shadow configs (paper only):"] + [s.strip() for s in _shadow_lines]
+        for _sc in strategy_config.shadows():
+            _sx = strategy_config.explain(_sc, strategy_config.regime_probs(_sc, growth, inflation, score_history))
+            if _sx:
+                _big = sorted(_sx["tilt"].items(), key=lambda kv: -abs(kv[1]))[:4]
+                _tech.append(f"Core vs tilt {_sc.version} (shadow): confidence {_sx['confidence']*100:.0f}%, "
+                             f"core {sum(_sx['core'].values())*100:.0f}%, largest tilts "
+                             + ", ".join(f"{a} {t*100:+.1f}pp" for a, t in _big))
         if _exec_summary:
             _mode = "DRY-RUN" if _exec_summary.get("dry_run") else "LIVE"
-            _exec_section = (
-                f"\n\n{'─'*40}\n"
-                f"IBKR Execution [{_mode}]\n"
-                f"  Orders submitted: {_exec_summary['orders']}\n"
-                f"  Portfolio value:  ${_exec_summary['portfolio_value']:,.2f}\n"
-                f"  Order IDs:        {', '.join(_exec_summary['order_ids']) or '—'}\n"
-                + (f"  ERRORS: {'; '.join(_exec_summary['errors'])}\n" if _exec_summary["errors"] else "")
-            )
+            _tech.append(f"IBKR execution [{_mode}]: {_exec_summary['orders']} orders, "
+                         f"portfolio ${_exec_summary['portfolio_value']:,.2f}"
+                         + (f", ERRORS: {'; '.join(_exec_summary['errors'])}" if _exec_summary["errors"] else ""))
+        _email.technical = _tech
 
-        # Format regime probabilities for email
-        sorted_probs = sorted(regime_probs.items(), key=lambda x: x[1], reverse=True)
-        _bar_width = 20
-        probs_lines = "\n".join(
-            f"  {r:<12} {p*100:5.1f}%  {'#' * round(p * _bar_width)}"
-            for r, p in sorted_probs
-        )
-        top2_str = f"{sorted_probs[0][0]} {sorted_probs[0][1]:.1%}  >  {sorted_probs[1][0]} {sorted_probs[1][1]:.1%}"
-
-        from flowmacro.alerts.allocation import format_allocation_section
-        alloc_section = format_allocation_section(
-            current_a=blended_weights,
-            prev_a=_prev_weights or None,
-            current_b=_pb_weights_final,
-            prev_b=_prev_b_weights,
-        )
-
-        _shadow_section = (
-            "Shadow configs (paper only):\n" + "\n".join(_shadow_lines) + "\n"
-            if _shadow_lines else ""
-        )
-        body = (
-            f"Date:            {date.today()}\n"
-            f"Regime:          {regime}  (V3 dominant — drives the allocation)\n"
-            f"Previous:        {prev_str}\n"
-            f"V3 dominant probability: {regime_conf:.1f}%\n"
-            f"{_cal_line}"
-            f"V2 classifier:   {result.regime}  (distance from centre {result.confidence:.1f} / 100)\n"
-            f"Growth Score:    {growth:.1f}\n"
-            f"Inflation Score: {inflation:.1f}\n"
-            f"Reason:          {reason}\n"
-            f"Strategy config: {_cfg.version}\n"
-            f"Turnover:        {_live_turnover*100:.1f}% of portfolio → est. cost {_live_cost*100:.3f}% "
-            f"({COST_LABEL})\n"
-            + (f"Drawdown ctrl:   {_dd_live*100:.1f}% below lifetime high → exposure ×"
-               f"{strategy_config.drawdown_exposure(_cfg, _dd_live):.2f}\n" if _cfg.dd_steps else "")
-            + f""
-            f"{_shadow_section}"
-            + "".join(f"\n{_s}\n" for _s in _core_tilt_sections)
-            + f"\nRegime Probabilities (V3 blend):\n{probs_lines}\n"
-            f"Top 2: {top2_str}\n"
-            f"\n{alloc_section}\n"
-            f"\nIndicators ({len(normalized_latest)}): "
-            f"{', '.join(normalized_latest.keys())}"
-            + (f"\nStale — left out of the score: " + ", ".join(
-                f"{x['name']} ({x['series_id']}, last published {x['last_published'] or 'never'}"
-                + (f", {x['age_days']}d > {x['max_age_days']}d" if x['age_days'] is not None else "") + ")"
-                for x in stale_indicators) if stale_indicators else "")
-            + f"{thesis_body}"
-            f"{paper_section}"
-            f"{_exec_section}"
-        )
-        _subject = f"[{_tag}] Regime: {regime} ({regime_conf:.0f}%)  [{top2_str}]"
+        _subject, body = render(_email)
+        from flowmacro.alerts.gmail import send_alert
         send_alert(_subject, body)
-        logger.info(f"Weekly email sent [{_tag}]: {reason}")
+        logger.info(f"Weekly email sent [{'ALERT' if should_send else 'Update'}]: {reason}")
 
         from flowmacro.alerts.line import send_line
         send_line(f"{_subject}\n\n{body}")

@@ -30,6 +30,23 @@ Personal position trading bot ที่ตรวจจับ macro regime แล
 └── ส่ง email alert + อัปเดต dashboard
 ```
 
+### อีเมลรายสัปดาห์ (issue #13)
+
+สร้างจาก `flowmacro/alerts/weekly_email.py` (`render(WeeklyEmailData)`) ส่งข้อความเดียวกันไปทั้งอีเมลและ LINE ถ้ายาวเกินขีดจำกัดของ LINE จะตัดส่วน technical ท้ายข้อความออกก่อน
+
+```
+[FlowMacro] <วันที่> | <REGIME> (p=xx%, up/down Npp from yy%) | สัญญาณ: แรง/กลาง/อ่อน | เปลี่ยนพอร์ต x%
+1) ACTION 1 บรรทัด (มุมมองของโมเดล ไม่ใช่คำแนะนำส่วนบุคคล)
+2) ความเชื่อมั่น: p ของ regime อันดับ 1 + ระยะห่างจากอันดับ 2 + ระดับ (signal_level ตัวเดียวกับแดชบอร์ด)
+3) เปลี่ยนอะไรจากสัปดาห์ก่อน: regime, p, สัดส่วนที่เปลี่ยน ≥ 0.5pp, turnover/ต้นทุน, filter ที่ทำงาน
+4) สัดส่วนสุดท้าย (ชุดเดียวกับ paper): ถือสัปดาห์ก่อน / ผลตอบแทน ("ไม่มีข้อมูล" ถ้าไม่มีราคา) / ใหม่ / core-tilt
+5) Data as-of: ราคา + ทุก indicator (วันที่ข้อมูล + วันประกาศ), ตัวที่เก่า, Data quality x/15
+6) อะไรจะทำให้เปลี่ยนมุมมอง: ระยะของ growth/inflation ถึงเส้น 50
+7) ผลงานหลังหักต้นทุน: paper vs 60/40 vs core mix (สัปดาห์/ตั้งแต่เริ่ม), max DD
+8) AI thesis: อธิบายสัดส่วนข้อ 4 (ได้รับสัดส่วน, p ทั้ง 4, การเปลี่ยนแปลง, ข้อมูลเก่า, COT) + คำเตือนถ้าขัดกับข้อ 1–2
+```
+ตัวอย่างอยู่ใน `tests/alerts/snapshots/weekly_email.txt` (snapshot test)
+
 ### 4 Regimes
 
 |  | Inflation ต่ำ | Inflation สูง |

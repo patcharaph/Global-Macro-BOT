@@ -20,6 +20,10 @@ _SYSTEM_PROMPT = """\
   "risks": "ความเสี่ยงหลัก 1-2 ประโยค"
 }
 
+หน้าที่: อธิบายสัดส่วนพอร์ตที่โมเดลคำนวณมาแล้ว (ให้มาใน context) และความเสี่ยงของมัน
+ห้ามเสนอสัดส่วนอื่น และห้ามขัดกับระดับสัญญาณที่ให้มา (อ่อน/กลาง/แรง)
+ถ้าระดับสัญญาณ = อ่อน ให้ conviction ไม่เกิน 4
+
 conviction 1-10:
 1-3 = ไม่มั่นใจ / signal หลอก
 4-6 = กลางๆ / รอยืนยัน
@@ -47,6 +51,7 @@ def generate_thesis(
     confidence: float,
     growth_score: float,
     inflation_score: float,
+    context: str = "",
 ) -> ThesisResult:
     """Call OpenRouter to generate a macro thesis for the current regime.
 
@@ -59,9 +64,12 @@ def generate_thesis(
         f"วันที่: {date.today()}\n"
         f"Regime: {regime}\n"
         f"Dominant regime probability (V3 softmax): {confidence:.1f}%\n"
-        f"Growth Score: {growth_score:.1f} (percentile rank, 50 = neutral)\n"
-        f"Inflation Score: {inflation_score:.1f} (percentile rank, 50 = neutral)\n\n"
-        f"วิเคราะห์ regime นี้และให้ macro thesis"
+        f"Growth Score: {growth_score:.1f} / 100 (50 = neutral)\n"
+        f"Inflation Score: {inflation_score:.1f} / 100 (50 = neutral)\n"
+        f"(each axis = weighted mean of indicators scaled 0-100: mostly 5-year percentiles; "
+        f"breakeven and CPI use a fixed scale where 2% = 50)\n"
+        + (f"\n{context}\n" if context else "")
+        + "\nอธิบายสัดส่วนนี้และความเสี่ยงเป็น macro thesis"
     )
 
     headers = {
@@ -154,3 +162,20 @@ def save_thesis(result: ThesisResult, client=None) -> str:
     row_id = resp.data[0]["id"] if resp.data else "unknown"
     logger.info(f"Thesis saved: id={row_id}, conviction={result.conviction}")
     return str(row_id)
+
+
+def thesis_context(probs: dict[str, float], signal: str, weights: dict[str, float],
+                   changes: str, stale: list[str], cot: dict[str, float]) -> str:
+    """What the model decided, for the thesis to explain (issue #13)."""
+    ranked = ", ".join(f"{r} {p * 100:.1f}%" for r, p in sorted(probs.items(), key=lambda kv: -kv[1]))
+    held = ", ".join(f"{a} {w * 100:.1f}%" for a, w in sorted(weights.items(), key=lambda kv: -kv[1])
+                     if a.upper() != "CASH" and w >= 0.005)
+    cash = max(0.0, 1 - sum(w for a, w in weights.items() if a.upper() != "CASH"))
+    lines = [f"All four regime probabilities: {ranked}",
+             f"Signal level: {signal}",
+             f"Model's final allocation: {held}, cash {cash * 100:.1f}%",
+             f"Changes from last week: {changes or 'none'}",
+             f"Stale indicators (left out of the score): {', '.join(stale) or 'none'}"]
+    if cot:
+        lines.append("COT net/open-interest score (0-100): " + ", ".join(f"{k} {v:.0f}" for k, v in cot.items()))
+    return "\n".join(lines)

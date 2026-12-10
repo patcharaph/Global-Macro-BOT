@@ -630,13 +630,11 @@ except Exception:
 
 # Signal strength
 if dominant_prob is not None:
-    _strength_pct = max(0.0, (dominant_prob - 0.25) / 0.75) * 100
-    if _strength_pct < 20:
-        _sig_label, _sig_color = "WEAK", "#e74c3c"
-    elif _strength_pct < 50:
-        _sig_label, _sig_color = "MODERATE", "#f1c40f"
-    else:
-        _sig_label, _sig_color = "STRONG", "#2ecc71"
+    # same definition as the weekly email / LINE (issue #13)
+    from flowmacro.regime.probabilities import signal_level
+    _sig = signal_level({"top": dominant_prob, "rest": 1.0 - dominant_prob})
+    _strength_pct, _sig_label = _sig["strength"] * 100, _sig["level"]
+    _sig_color = {"WEAK": "#e74c3c", "MODERATE": "#f1c40f", "STRONG": "#2ecc71"}[_sig_label]
 else:
     _strength_pct, _sig_label, _sig_color = 0, "NO DATA", "#444"
 
