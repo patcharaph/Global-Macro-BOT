@@ -328,10 +328,20 @@ python -m flowmacro.scheduler.daily
 
 | Workflow | Schedule | Description |
 |----------|----------|-------------|
-| `daily.yml` | ทุกวัน 08:00 Bangkok | Refresh prices + derived indicators |
-| `weekly.yml` | ทุกศุกร์ 08:30 Bangkok | Regime detection + portfolio update + email alert |
+| `daily.yml` | ทุกวัน 08:07 Bangkok (cron `7 1 * * *`) | Refresh prices + derived indicators |
+| `weekly.yml` | ทุกศุกร์ 08:07 Bangkok (cron `7 1 * * 5`) | Regime detection + portfolio update + email alert |
 
 Trigger manual run: **Actions → workflow → Run workflow**
+
+**GitHub เริ่มรันช้า (issue #25):** weekly job เคยเริ่มช้า 1–3 ชม. (ส.ค.) จนถึง 12.5 ชม. (4 ธ.ค. 2026) และบางวัน daily job ไม่รันเลย ระบบรับมือดังนี้:
+- weekly job ใช้ราคาถึง**ปิดตลาด US รอบล่าสุดที่ปิดแล้ว**เสมอ (`run_timing.last_closed_session`) รันช้าแค่ไหนก็ตัดสินบนราคาปิดวันพฤหัสเหมือน backtest ไม่ใช้ราคาระหว่างวันของวันศุกร์
+- เวลาที่ตั้งไว้ เวลาที่เริ่มจริง และความล่าช้า บันทึกใน `public/latest.json` (`run`) และท้ายอีเมล
+- cron ตั้งที่นาทีที่ 7 แทน :00 ซึ่งเป็นช่วงที่ GitHub คิวยาวที่สุด
+
+ถ้ายังช้าเกินรับได้ ให้ใช้บริการภายนอก (เช่น cron-job.org) สั่งรันแทน cron:
+`POST https://api.github.com/repos/<owner>/<repo>/actions/workflows/weekly.yml/dispatches` body `{"ref":"main"}`
+ใช้ fine-grained token ที่จำกัดแค่ repo นี้และสิทธิ์ **Actions: write** อย่างเดียว ตั้งวันหมดอายุไว้ด้วย
+รอบที่สั่งจากภายนอกบันทึกเป็น trigger `workflow_dispatch` และไม่มีค่าความล่าช้า
 
 ---
 

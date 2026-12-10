@@ -153,7 +153,8 @@ def write_snapshot(data: dict[str, Any], path: Path = PUBLIC_JSON) -> Path:
     return path
 
 
-def write_from_store(job: str, today: date | None = None, path: Path = PUBLIC_JSON) -> Path:
+def write_from_store(job: str, today: date | None = None, path: Path = PUBLIC_JSON,
+                     run: dict | None = None) -> Path:
     """Build from Supabase and write. Called at the end of the daily/weekly jobs."""
     from flowmacro.data.store import read_series
     today = today or datetime.now(BANGKOK).date()
@@ -161,6 +162,8 @@ def write_from_store(job: str, today: date | None = None, path: Path = PUBLIC_JS
     if data["data_freshness"]["fresh"] == 0 and data["recommendation"]["run_date"] is None:
         # Every read failed (e.g. Supabase DNS outage): keep the last good file.
         raise RuntimeError("snapshot: no series readable — not overwriting public/latest.json")
+    if run:
+        data["run"] = run      # scheduled vs actual start (issue #25)
     return write_snapshot(data, path)
 
 

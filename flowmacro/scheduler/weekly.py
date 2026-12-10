@@ -105,6 +105,9 @@ def _should_alert(regime: str, confidence: float, previous: str | None) -> tuple
 
 def run() -> None:
     logger.info("Weekly job: start")
+    from datetime import datetime as _dt, timezone as _tz
+    from flowmacro.scheduler import run_timing
+    _started = _dt.now(_tz.utc)
     try:
         # 1. Run daily job first (update prices + derived indicators)
         from flowmacro.scheduler.daily import run as daily_run
@@ -216,6 +219,13 @@ def run() -> None:
             except Exception as _exc:
                 logger.warning(f"Price history for {_ticker} skipped: {_exc}")
         daily_prices = pd.DataFrame(_daily_frames) if _daily_frames else None
+        # Decide on the last COMPLETED US close, like the backtest (Thursday
+        # close). A run that GitHub starts late, after the US open, would
+        # otherwise use Friday's intraday bar (issue #25).
+        _px_asof = run_timing.last_closed_session(_started)
+        if daily_prices is not None:
+            daily_prices = daily_prices.loc[:_px_asof]
+            logger.info(f"Prices cut at the last completed US session: {_px_asof.date()}")
 
         # Last week's final weights. end=yesterday excludes any row already
         # written by an earlier run today (e.g. a manual re-run) — mirrors the
@@ -634,6 +644,7 @@ def run() -> None:
             _tech.append(f"IBKR execution [{_mode}]: {_exec_summary['orders']} orders, "
                          f"portfolio ${_exec_summary['portfolio_value']:,.2f}"
                          + (f", ERRORS: {'; '.join(_exec_summary['errors'])}" if _exec_summary["errors"] else ""))
+        _tech.append(run_timing.describe(run_timing.run_info(_started)))
         _email.technical = _tech
 
         _subject, body = render(_email)
@@ -653,7 +664,7 @@ def run() -> None:
         # Public freshness snapshot (committed by the workflow, issue #6)
         try:
             from flowmacro.export.snapshot import write_from_store
-            logger.info(f"Wrote {write_from_store('weekly')}")
+            logger.info(f"Wrote {write_from_store('weekly', run=run_timing.run_info(_started, _dt.now(_tz.utc)))}")
         except Exception as exc:
             logger.warning(f"Public snapshot skipped: {exc}")
 
