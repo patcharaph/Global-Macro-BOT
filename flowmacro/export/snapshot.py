@@ -56,7 +56,7 @@ def _source_of(series_id: str) -> str:
     if series_id in {"copper_gold", "spy_200ma", "dxy_trend"}:
         return "yfinance (derived)"
     if series_id == "BTC-USD":
-        return "binance"
+        return "yfinance"   # Binance fallback only (issue #33)
     if series_id in _price_tickers():
         return "yfinance"
     return "fred"

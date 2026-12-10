@@ -39,8 +39,9 @@ jobs:
         run: |
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
-          git add public/latest.json || exit 0
+          [ -f public/latest.json ] || { echo "::warning::public/latest.json was not written"; exit 0; }
+          git add public/latest.json
           git diff --cached --quiet && exit 0
           git commit -m "chore: public snapshot ${{ github.run_id }}"
-          git pull --rebase -X theirs -q || true
-          git push || true
+          git pull --rebase -X theirs -q
+          git push   # no "|| true": a failed push must fail the job (issue #34)
