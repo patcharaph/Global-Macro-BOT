@@ -385,3 +385,7 @@ The daily and weekly jobs write `public/latest.json` (latest recommendation, V3 
 ```bash
 curl -sS https://raw.githubusercontent.com/patcharaph/Global-Macro-BOT/main/public/latest.json
 ```
+
+## Backtest (one source of performance numbers)
+
+`python scripts/backtest.py` is the only backtest to quote. It replays the live decision code (`flowmacro.strategy.config.decide`) week by week: decide on Thursday's close, trade at the next US market day's close, 0.1% round-trip (5 bps per side) on turnover, point-in-time data. It reports the pre-holdout period and the holdout from 2026-06-12 (never used for tuning) separately, calendar-year windows, Deflated Sharpe and PBO over the parameter grid, and the 60/40 SPY/AGG benchmark. Output: `reports/backtest_latest.{json,md}` and `reports/backtest_weekly.csv`, which the dashboard reads. `scripts/backtest_v3.py` and `flowmacro/backtest/engine.py` are legacy.

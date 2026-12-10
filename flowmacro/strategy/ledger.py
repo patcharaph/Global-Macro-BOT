@@ -2,7 +2,8 @@
 
 Each row records the target weights decided that Friday and what the PREVIOUS
 row's weights earned since then (gross, turnover cost, net), the running
-value, and the same period's SPY and 60/40 (SPY/IEF) benchmark returns.
+value, and the same period's SPY and 60/40 SPY/AGG benchmark returns.
+(Column name bench_6040_return kept; it is SPY/AGG from issue #12 on.)
 Live and shadow configs go through the same code, so they compare fairly.
 """
 from __future__ import annotations
@@ -12,13 +13,13 @@ from typing import Callable
 
 from loguru import logger
 
-from flowmacro.broker.paper_portfolio import turnover_cost
+from flowmacro.portfolio.conventions import BENCHMARK_6040, turnover_cost
 
 TABLE = "strategy_weekly"
 START_VALUE = 100.0
 BENCHMARKS: dict[str, dict[str, float]] = {
     "bench_spy_return": {"SPY": 1.0},
-    "bench_6040_return": {"SPY": 0.6, "IEF": 0.4},
+    "bench_6040_return": BENCHMARK_6040,
 }
 
 PriceFn = Callable[[str, date], "float | None"]

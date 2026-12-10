@@ -7,19 +7,19 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from flowmacro.portfolio.conventions import BENCHMARK_LABEL, COST_LABEL
 from flowmacro.strategy import config as sc
 
 st.set_page_config(page_title="Strategy Lab — FlowMacro", layout="wide")
 st.title("Strategy Lab")
 st.caption(
     "Paper results of the live config and shadow configs, recorded every Friday with the same "
-    "accounting: last week's weights × this week's prices, minus 0.1% round-trip on turnover. "
+    f"accounting: last week's weights × this week's prices, minus {COST_LABEL}. "
     "Research output, not investment advice."
 )
 
-_EXPECTED_CAGR_SHOWN = 14.0   # "Base case ~14%/ปี" on the Paper Trading page
 _NEON = ["#00ff88", "#bf5fff", "#00d4ff", "#ffb347", "#ff4d6d"]
-_BENCH = {"bench_spy_return": ("SPY", "#8899aa"), "bench_6040_return": ("60/40 SPY/IEF", "#556677")}
+_BENCH = {"bench_spy_return": ("SPY", "#8899aa"), "bench_6040_return": (BENCHMARK_LABEL, "#556677")}
 
 
 @st.cache_data(ttl=300)
@@ -102,25 +102,39 @@ else:
 
 st.divider()
 
-# ── Paper vs Backtest vs shown expectation ────────────────────────────────────
-st.subheader("Paper vs Backtest vs Expectation")
-prop = latest_proposal()
+# ── Paper vs Backtest vs Benchmark ────────────────────────────────────────────
+st.subheader("Paper vs Backtest vs Benchmark")
+from flowmacro.strategy.report import load as _load_bt_report
+
+_bt = _load_bt_report()
 paper_live = ledger[ledger["role"] == "live"] if not ledger.empty else pd.DataFrame()
-paper_cagr = stats(paper_live["net_return"])["CAGR %"] if not paper_live.empty else np.nan
-bt = (prop or {}).get("metrics", {}).get("full_period", {}).get("active", {})
-hold = (prop or {}).get("metrics", {}).get("holdout", {}).get("active", {})
-k1, k2, k3, k4 = st.columns(4)
-k1.metric("Shown expectation (Paper page)", f"~{_EXPECTED_CAGR_SHOWN:.0f}%/yr")
-k2.metric("Backtest CAGR, point-in-time", f"{bt['cagr_pct']:.1f}%" if bt else "—",
-          delta=f"{bt['cagr_pct'] - _EXPECTED_CAGR_SHOWN:+.1f}pp vs shown" if bt else None)
-k3.metric("Backtest holdout CAGR", f"{hold['cagr_pct']:.1f}%" if hold else "—")
-k4.metric("Paper CAGR (live config)", f"{paper_cagr:.1f}%" if pd.notna(paper_cagr) else "—",
-          help="Annualised from few weeks is noisy; compare after ≥ 26 weeks.")
-if prop:
-    st.caption(f"Backtest figures: {prop['active']} from the {prop['date']} proposal run "
-               "(scripts/propose_config.py, point-in-time data, 5 bps/side costs).")
+paper = stats(paper_live["net_return"]) if not paper_live.empty else {}
+bench = stats(paper_live["bench_6040_return"]) if not paper_live.empty else {}
+cmp_rows = []
+if _bt:
+    for key, label in (("pre_holdout", "Backtest pre-holdout"), ("holdout", "Backtest holdout")):
+        p = _bt[key]
+        if p.get("strategy"):
+            cmp_rows.append({"Source": f"{label} ({p['start']} → {p['end']})",
+                             "CAGR %": p["strategy"]["cagr_pct"], "Sharpe": p["strategy"]["sharpe"],
+                             "Max DD %": p["strategy"]["max_dd_pct"],
+                             f"{BENCHMARK_LABEL} CAGR %": p["benchmark"]["cagr_pct"]})
+if paper:
+    cmp_rows.append({"Source": f"Paper, live config ({len(paper_live)} weeks)", "CAGR %": paper["CAGR %"],
+                     "Sharpe": paper["Sharpe"], "Max DD %": paper["Max DD %"],
+                     f"{BENCHMARK_LABEL} CAGR %": bench.get("CAGR %")})
+if cmp_rows:
+    st.dataframe(pd.DataFrame(cmp_rows).set_index("Source").round(2), use_container_width=True)
+if _bt:
+    o = _bt.get("overfitting", {})
+    if "deflated_sharpe" in o:
+        st.caption(f"Deflated Sharpe {o['deflated_sharpe']['dsr']:.2f} · PBO {o['pbo']['pbo']:.2f} · "
+                   f"{o['cumulative_trials_logged']} trials logged. {o['note']}")
+    st.caption(f"Backtest: {_bt['config']} generated {_bt['generated']} by scripts/backtest.py · "
+               f"{_bt['conventions']['timing']} · {_bt['conventions']['data']}. "
+               "Annualised paper figures from few weeks are noisy; compare after ≥ 26 weeks.")
 else:
-    st.caption("Run `python scripts/propose_config.py` to produce backtest figures for this comparison.")
+    st.info("Run `python scripts/backtest.py` to produce reports/backtest_latest.json.")
 
 st.divider()
 

@@ -1,4 +1,7 @@
 """
+LEGACY — superseded by scripts/backtest.py (issue #12). Kept so the old
+dashboard charts can be regenerated; do not quote its numbers.
+
 FlowMacro V3 vs V2B — Walk-Forward Backtest
 
 Compares three strategies on the same historical data:
@@ -44,6 +47,7 @@ from flowmacro.portfolio.allocator import (
 )
 from flowmacro.regime.probabilities import compute_regime_probabilities
 from flowmacro.portfolio.momentum_filter import apply_momentum_filter
+from flowmacro.portfolio.conventions import COST_PER_SIDE
 from flowmacro.portfolio.vol_targeting import apply_vol_targeting
 
 # ── Config ────────────────────────────────────────────────────────────────────
@@ -75,7 +79,7 @@ _MAX_DD_TARGET     = 14.0
 _TURNOVER_REDUCE   = 0.20  # at least 20% reduction
 
 _INIT_CASH = 3_000.0
-_FEES      = 0.001  # 0.1% per side
+_FEES      = COST_PER_SIDE  # vectorbt fees are per order (per side): 0.1% round-trip
 
 
 # ── Build historical scores ───────────────────────────────────────────────────

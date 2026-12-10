@@ -3,8 +3,12 @@ Propose a new strategy config (issue #8) — report only, never switches live.
 
 Anti-overfitting rules enforced here:
   * Only the knobs and values in flowmacro.strategy.config.PARAM_GRID.
-  * The final HOLDOUT (default last 104 weeks) is never used to choose
-    anything; it only scores the finished proposal against the active config.
+  * HOLDOUT = everything from conventions.HOLDOUT_START (2026-06-12, after the
+    V3 weights were fixed) is never used to choose anything; it only scores
+    the finished proposal against the active config.
+  * Same simulator as scripts/backtest.py and the live job (issue #12).
+  * Every run appends its trial count to configs/strategy/trials.json, which
+    the Deflated Sharpe in scripts/backtest.py uses.
   * Selection is checked by walk-forward on the pre-holdout period
     (train 5Y → pick best → test next 1Y, rolling), so the reported OOS is the
     out-of-sample result of the selection *procedure*, not of one lucky config.
@@ -16,15 +20,13 @@ Anti-overfitting rules enforced here:
     --add-shadow only adds the candidate to the "shadow" list for paper tracking.
 
 Usage:
-  python scripts/propose_config.py [--holdout-weeks 104] [--add-shadow] [--force]
+  python scripts/propose_config.py [--add-shadow] [--force]
 """
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import sys
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -36,29 +38,21 @@ import pandas as pd
 
 from flowmacro.portfolio.allocator import REGIME_WEIGHTS
 from flowmacro.strategy import config as sc
-from flowmacro.strategy.research import build_pit_scores, metrics, simulate, weekly_prices
+from flowmacro.portfolio.conventions import BENCHMARK_6040, HOLDOUT_START
+from flowmacro.strategy.research import build_pit_scores, daily_prices, metrics, run_many
 
 PROPOSALS = sc.CONFIG_DIR / "proposals"
 TRAIN_WEEKS, TEST_WEEKS = 5 * 52, 52
 
-_SCORES = _PRICES = None
+TRIALS = sc.CONFIG_DIR / "trials.json"
 
 
-def _init(scores, prices):
-    global _SCORES, _PRICES
-    _SCORES, _PRICES = scores, prices
-
-
-def _run(cfg: sc.StrategyConfig) -> tuple[str, pd.Series]:
-    return cfg.version, simulate(cfg, _SCORES, _PRICES)["net"]
-
-
-def grid(base: sc.StrategyConfig) -> list[sc.StrategyConfig]:
-    keys = list(sc.PARAM_GRID)
-    out = []
-    for i, vals in enumerate(itertools.product(*(sc.PARAM_GRID[k] for k in keys))):
-        out.append(replace(base, version=f"g{i:03d}", **dict(zip(keys, vals))))
-    return out
+def log_trials(n: int, stamp: str) -> int:
+    log = json.loads(TRIALS.read_text(encoding="utf-8")) if TRIALS.exists() else {"total": 0, "runs": []}
+    log["runs"].append({"date": stamp, "script": "scripts/propose_config.py", "n": n})
+    log["total"] = int(log["total"]) + n
+    TRIALS.write_text(json.dumps(log, indent=2) + "\n", encoding="utf-8")
+    return log["total"]
 
 
 def _sharpe(r: pd.Series) -> float:
@@ -77,7 +71,6 @@ def pick_best(returns: dict[str, pd.Series], start, end, dd_cap: float) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--holdout-weeks", type=int, default=104)
     ap.add_argument("--max-dd-slack", type=float, default=2.0, help="pp of extra max DD allowed")
     ap.add_argument("--min-days", type=int, default=28)
     ap.add_argument("--add-shadow", action="store_true")
@@ -98,18 +91,19 @@ def main() -> None:
     active = sc.active()
     print(f"Active config: {active.version} {active.params()}")
     scores = build_pit_scores()
-    tickers = sorted({a for w in REGIME_WEIGHTS.values() for a in w})
-    prices = weekly_prices(tickers)
+    tickers = sorted({a for w in REGIME_WEIGHTS.values() for a in w} | set(BENCHMARK_6040))
+    prices = daily_prices(tickers)
 
-    configs = grid(active)
+    configs = sc.grid(active)
     by_version = {c.version: c for c in configs}
     print(f"Simulating {len(configs)} configs (+ active) on {len(scores)} weeks ...")
-    with ProcessPoolExecutor(args.workers, initializer=_init, initargs=(scores, prices)) as ex:
-        returns = dict(ex.map(_run, configs + [active], chunksize=4))
+    sims = run_many(configs + [active], scores, prices, workers=args.workers)
+    returns = {v: r["net"] for v, r in sims.items()}
     active_r = returns.pop(active.version)
+    total_trials = log_trials(len(configs), str(today))
 
     idx = active_r.index
-    holdout_start = idx[-args.holdout_weeks]
+    holdout_start = pd.Timestamp(HOLDOUT_START)
     pre = idx[idx < holdout_start]
 
     # Walk-forward on pre-holdout: choose on train window, score next year
@@ -152,6 +146,7 @@ def main() -> None:
         "date": stamp, "active": active.version, "active_params": active.params(),
         "candidate": cand.version, "candidate_params": cand.params(), "passed": passed, "gates": gates,
         "holdout_start": str(holdout_start.date()),
+        "trials_this_run": len(configs), "trials_cumulative": total_trials,
         "metrics": {
             "holdout": {"candidate": hold_c, "active": hold_a},
             "walk_forward_oos": {"selection_procedure": wf_sel_m, "active": wf_act_m},

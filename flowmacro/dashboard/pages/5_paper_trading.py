@@ -7,6 +7,8 @@ import yfinance as yf
 from supabase import create_client
 from flowmacro.config import settings
 
+from flowmacro.portfolio.conventions import COST_LABEL as _COST_LABEL
+
 st.set_page_config(page_title="Paper Trading — FlowMacro", layout="wide")
 st.title("Paper Trading P&L Tracker")
 
@@ -266,22 +268,18 @@ else:
         "ใช้ราคาล่าสุด 2 จุดจาก yfinance (ประมาณการสัปดาห์ ไม่ใช่ exact Friday-to-Friday)"
     )
 
-# ── C.3 Expected return box ───────────────────────────────────────────────────
-st.info(
-    "**ผลตอบแทนคาดหวัง** (จาก Walk-Forward backtest V3 — 11 windows, OOS)\n\n"
-    "| Scenario       | Sharpe | Expected annual return |\n"
-    "|:---------------|:------:|:----------------------:|\n"
-    "| Conservative   |  0.7   |  ~10%/ปี               |\n"
-    "| Base case      |  1.0   |  ~14%/ปี               |\n"
-    "| Good case      |  1.3   |  ~17%/ปี               |\n\n"
-    "MaxDD คาดหวัง ≤ 12%  •  ตัวเลขจาก V3 OOS mean Sharpe = 1.06, mean MaxDD = 8.8%\n\n"
-    "⚠️ ตัวเลขชุดนี้มาจาก backtest ก่อนแก้ look-ahead (issue #7) — ผลแบบ point-in-time "
-    "และการเทียบกับผล paper จริงดูที่หน้า **Strategy Lab**"
-)
+# ── C.3 Expected return box — generated from reports/backtest_latest.json ────
+from flowmacro.strategy.report import expectation_markdown, load as _load_bt_report
+
+_bt_report = _load_bt_report()
+if _bt_report:
+    st.info(expectation_markdown(_bt_report))
+else:
+    st.info("ยังไม่มีไฟล์ผล backtest — รัน `python scripts/backtest.py` เพื่อสร้าง reports/backtest_latest.json")
 
 st.caption(
     "Paper portfolio tracks FlowMacro weekly regime signals with $3,000 virtual capital.  "
     "Rebalances every Friday into the stored post-filter weights; each week's return "
-    "uses the previous Friday's weights.  Transaction cost: 0.1% round-trip "
-    "(5 bps per side) charged on turnover from 2026-12 onward."
+    f"uses the previous Friday's weights.  Transaction cost: {_COST_LABEL}, "
+    "charged from 2026-12 onward."
 )

@@ -119,3 +119,47 @@ def apply_config(
         if max(abs(w.get(a, 0.0) - held.get(a, 0.0)) for a in assets) <= cfg.rebalance_band:
             return dict(held)
     return w
+
+
+# ── One decision function for live and backtest (issue #12) ──────────────────
+
+PRICE_LOOKBACK_WEEKS = 32   # weekly closes the momentum / vol filters look at
+
+
+def weekly_price_history(daily_prices: pd.DataFrame, asof: pd.Timestamp) -> pd.DataFrame:
+    """Weekly closes over the filter lookback, using only prices on or before `asof`."""
+    asof = pd.Timestamp(asof)
+    start = asof - pd.Timedelta(weeks=PRICE_LOOKBACK_WEEKS)
+    window = daily_prices.loc[start:asof]
+    return window.resample("W").last().dropna(how="all")
+
+
+def decide(
+    cfg: StrategyConfig,
+    growth: float,
+    inflation: float,
+    daily_prices: pd.DataFrame | None,
+    asof,
+    held: dict[str, float] | None = None,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """(regime probabilities, final target weights) for one rebalance.
+
+    The live weekly job and scripts/backtest.py both call exactly this, so a
+    backtest week and the email for the same inputs give the same weights.
+    """
+    probs = regime_probs(cfg, growth, inflation)
+    ph = None
+    if daily_prices is not None and not daily_prices.empty:
+        ph = weekly_price_history(daily_prices, asof)
+        ph = ph if not ph.empty else None
+    return probs, apply_config(cfg, probs, ph, held=held)
+
+
+def grid(base: StrategyConfig) -> list[StrategyConfig]:
+    """Every PARAM_GRID combination as a config (versions g000…). The trial set
+    for proposals and for the Deflated Sharpe / PBO in scripts/backtest.py."""
+    import itertools
+    from dataclasses import replace
+    keys = list(PARAM_GRID)
+    return [replace(base, version=f"g{i:03d}", **dict(zip(keys, vals)))
+            for i, vals in enumerate(itertools.product(*(PARAM_GRID[k] for k in keys)))]

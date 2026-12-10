@@ -8,7 +8,7 @@ from flowmacro.export import snapshot
 
 _PRICE_TICKERS = [
     "SPY", "QQQ", "IWM", "EFA", "EEM", "FXI", "EWJ",
-    "TLT", "IEF", "SHY", "HYG",
+    "TLT", "IEF", "SHY", "HYG", "AGG",   # AGG: 60/40 benchmark (issue #12)
     "GLD", "USO", "DBC", "SLV",
     "UUP", "FXE", "FXY",
     "HG=F", "GC=F",
@@ -117,7 +117,7 @@ def run() -> None:
             sys.exit(1)
 
     # ── 4. Staleness alert (> 3 days for market-priced tickers) ──────────────────
-    stale_warn = {k: v for k, v in stale.items() if v > 3 and k in _PRICE_TICKERS[:17]}
+    stale_warn = {k: v for k, v in stale.items() if v > 3 and k in _PRICE_TICKERS[:18]}  # equities, bonds, commodities, UUP
     if stale_warn:
         try:
             from flowmacro.alerts.gmail import send_alert

@@ -5,6 +5,10 @@ import pandas as pd
 import vectorbt as vbt
 from loguru import logger
 from flowmacro.portfolio.allocator import get_weights
+from flowmacro.portfolio.conventions import BENCHMARK_6040, COST_PER_SIDE
+
+# LEGACY V2B hard-switch engine (scripts/run_backtest.py). The official
+# backtest is scripts/backtest.py (issue #12).
 
 
 def weights_from_regimes(
@@ -43,7 +47,7 @@ def run_backtest(
     init_cash: float = 3000.0,
 ) -> dict:
     """
-    prices:        daily close prices (must include SPY and TLT for benchmark)
+    prices:        daily close prices (must include SPY and AGG for the 60/40 benchmark)
     regime_series: weekly pd.Series of regime strings (GOLDILOCKS/REFLATION/…)
     Returns dict with strategy and benchmark_60_40 metrics.
     """
@@ -56,7 +60,7 @@ def run_backtest(
         close=prices,
         size=weights,
         size_type="targetpercent",
-        fees=0.001,       # 0.1% round-trip (realistic ETF commission on IBKR)
+        fees=COST_PER_SIDE,  # vectorbt charges per order (per side): 0.1% round-trip
         fixed_fees=0.0,   # removed: $1 fixed fee destroys small-capital backtests
         init_cash=init_cash,
         freq="1D",
@@ -65,17 +69,18 @@ def run_backtest(
     )
 
     # 60/40 benchmark — rebalance quarterly
-    bench_prices = prices[["SPY", "TLT"]]
-    bench_weights = pd.DataFrame(np.nan, index=prices.index, columns=["SPY", "TLT"])
+    bench_cols = list(BENCHMARK_6040)
+    bench_prices = prices[bench_cols]
+    bench_weights = pd.DataFrame(np.nan, index=prices.index, columns=bench_cols)
     rebal_idx = prices.index[prices.index.is_quarter_end | (prices.index == prices.index[0])]
-    bench_weights.loc[rebal_idx, "SPY"] = 0.60
-    bench_weights.loc[rebal_idx, "TLT"] = 0.40
+    for col, w in BENCHMARK_6040.items():
+        bench_weights.loc[rebal_idx, col] = w
 
     bench_pf = vbt.Portfolio.from_orders(
         close=bench_prices,
         size=bench_weights,
         size_type="targetpercent",
-        fees=0.001,
+        fees=COST_PER_SIDE,
         fixed_fees=0.0,
         init_cash=init_cash,
         freq="1D",

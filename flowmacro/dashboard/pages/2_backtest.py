@@ -9,10 +9,35 @@ from supabase import create_client
 from flowmacro.config import settings
 
 st.set_page_config(page_title="Backtest — FlowMacro", layout="wide")
-st.title("Backtest — V3 Walk-Forward Analysis")
-st.caption(
-    "V3 softmax blend (current strategy)  •  5Y train / 2Y test / 1Y roll  •  11 windows 2010–2026  •  "
-    "FlowMacro = Global Macro low-risk — เกณฑ์วัดคือ Sharpe + MaxDD ไม่ใช่ total return vs SPY"
+st.title("Backtest")
+
+# ── Official result (issue #12): same code path as live, point-in-time data ──
+from flowmacro.strategy.report import REPORT as _REPORT, load as _load_bt_report
+
+_bt = _load_bt_report()
+if _bt:
+    st.subheader(f"Official backtest — {_bt['config']} ({_bt['generated']})")
+    st.markdown((_REPORT.parent / "backtest_latest.md").read_text(encoding="utf-8").split("\n", 2)[2])
+    _wk = _REPORT.parent / "backtest_weekly.csv"
+    if _wk.exists():
+        _w = pd.read_csv(_wk, index_col=0, parse_dates=True)
+        _f = go.Figure()
+        _f.add_trace(go.Scatter(x=_w.index, y=_w["equity"] * 100, name=_bt["config"], line=dict(color="#00ff88")))
+        _f.add_trace(go.Scatter(x=_w.index, y=_w["bench_equity"] * 100, name=_bt["conventions"]["benchmark"],
+                                line=dict(color="#8899aa")))
+        _f.add_vline(x=_bt["conventions"]["holdout_start"], line_dash="dot", line_color="#ffb347")
+        _f.update_layout(template="plotly_dark", height=340, margin=dict(l=10, r=10, t=10, b=10),
+                         yaxis_title="Value (start = 100)")
+        st.plotly_chart(_f, use_container_width=True)
+else:
+    st.info("Run `python scripts/backtest.py` to produce the official backtest report.")
+
+st.divider()
+st.subheader("Legacy V3 walk-forward (before issue #7/#12)")
+st.warning(
+    "Legacy numbers below come from scripts/backtest_v3.py: observation-date data (look-ahead), "
+    "overlapping 2Y test windows, no parameter fitting in train windows, and trades on the signal "
+    "day's close. Kept for reference only — use the official backtest above."
 )
 
 

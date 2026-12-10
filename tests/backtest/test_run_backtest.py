@@ -9,7 +9,7 @@ def _minimal_prices():
     idx = pd.date_range("2020-01-03", periods=5, freq="D")
     return pd.DataFrame({
         "SPY": [300.0, 301.0, 302.0, 301.0, 303.0],
-        "TLT": [140.0, 141.0, 140.0, 142.0, 141.0],
+        "AGG": [100.0, 100.5, 100.2, 100.8, 100.6],
     }, index=idx)
 
 

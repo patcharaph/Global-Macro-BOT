@@ -1,28 +1,34 @@
-"""Offline research helpers for config proposals (issue #8).
+"""The one backtest path (issues #8, #12).
 
-simulate() replays a StrategyConfig week by week with the same apply_config()
-the live job uses and the same accounting as the ledger: weights decided on
-Friday t earn the return of week t→t+1, minus 5 bps per unit of turnover.
-Scores come from build_pit_scores(), i.e. point-in-time data (issue #7).
+simulate() replays a StrategyConfig with the same decide() the live weekly job
+calls, on the same timing:
+
+* DECISION on each Thursday's close — the weekly job runs Friday 08:00
+  Bangkok, when Thursday's US close is the latest price it has. Scores are
+  point-in-time (issue #7) as of that Thursday.
+* EXECUTION at the close of the next trading day (normally Friday).
+* The position is held until the next execution; cost is
+  conventions.COST_PER_SIDE on turnover at each execution.
 """
 from __future__ import annotations
 
 import warnings
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
 from loguru import logger
 
-from flowmacro.broker.paper_portfolio import turnover_cost
-from flowmacro.strategy.config import StrategyConfig, apply_config, regime_probs
+from flowmacro.portfolio.conventions import BENCHMARK_6040, turnover, turnover_cost
+from flowmacro.strategy.config import StrategyConfig, decide
 
-PRICE_LOOKBACK_WEEKS = 32   # same window the live job reads for the filters
 WEEKS_PER_YEAR = 52
+DECISION_FREQ = "W-THU"
 
 
 def build_pit_scores(start: str = "2005-01-01", bt_start: str = "2010-01-01",
                      alfred_in_memory: bool = True) -> pd.DataFrame:
-    """Weekly (W-FRI) growth/inflation scores from point-in-time indicators.
+    """Weekly growth/inflation scores as known at each Thursday (point-in-time).
 
     alfred_in_memory: fetch ALFRED first releases directly (read-only) instead
     of relying on pit_* rows already being in Supabase.
@@ -52,54 +58,91 @@ def build_pit_scores(start: str = "2005-01-01", bt_start: str = "2010-01-01",
         if not raw.empty:
             normalized[ind.name] = normalize(raw.resample("D").ffill(), ind, window_years=5)
     df = compute_scores(pd.DataFrame(normalized).loc[bt_start:])
-    return df.resample("W-FRI").last().dropna(subset=["growth_score", "inflation_score"])
+    return df.resample(DECISION_FREQ).last().dropna(subset=["growth_score", "inflation_score"])
 
 
-def weekly_prices(tickers: list[str], start: str = "2009-01-01") -> pd.DataFrame:
+def daily_prices(tickers: list[str], start: str = "2009-01-01") -> pd.DataFrame:
     import yfinance as yf
-    px = yf.download(tickers, start=start, auto_adjust=True, progress=False)["Close"]
-    return px.resample("W-FRI").last().dropna(how="all")
+    px = yf.download(sorted(set(tickers)), start=start, auto_adjust=True, progress=False)["Close"]
+    return px.dropna(how="all")
 
 
-def simulate(cfg: StrategyConfig, scores: pd.DataFrame, prices_w: pd.DataFrame) -> pd.DataFrame:
-    """Weekly net returns of cfg. Index = week end the return was earned in.
+def _execution_dates(decisions: pd.DatetimeIndex, trading_days: pd.DatetimeIndex) -> pd.Series:
+    """Map each decision date to the first trading day strictly after it."""
+    pos = trading_days.searchsorted(decisions, side="right")
+    ok = pos < len(trading_days)
+    return pd.Series(trading_days[pos[ok]], index=decisions[ok])
 
-    Columns: net, gross, cost, regime (dominant regime held over that week).
-    """
-    dates = scores.index.intersection(prices_w.index)
-    rets = prices_w.pct_change()
-    held: dict[str, float] | None = None
-    held_regime = None
-    rows = []
+
+def decisions(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> list[tuple[pd.Timestamp, dict, str]]:
+    """[(decision_date, target_weights, dominant_regime)] for every scored Thursday."""
+    out = []
+    held = None
     logger.disable("flowmacro.portfolio")
     warnings.simplefilter("ignore", FutureWarning)   # pct_change fill_method, as live
     try:
-        for t0, t1 in zip(dates[:-1], dates[1:]):
-            g, i = scores.at[t0, "growth_score"], scores.at[t0, "inflation_score"]
-            probs = regime_probs(cfg, g, i)
-            ph = prices_w.loc[t0 - pd.Timedelta(weeks=PRICE_LOOKBACK_WEEKS):t0]
-            target = apply_config(cfg, probs, ph, held=held)
-            cost = turnover_cost(held, target) if held else 0.0
-            r1 = rets.loc[t1]
-            gross = sum(w * float(r1.get(a, 0.0) or 0.0) for a, w in target.items()
-                        if a != "Cash" and pd.notna(r1.get(a, np.nan)))
-            rows.append((t1, (1 + gross) * (1 - cost) - 1, gross, cost, max(probs, key=probs.get)))
-            held = target
+        for t, row in scores.iterrows():
+            probs, w = decide(cfg, row["growth_score"], row["inflation_score"], px, t, held=held)
+            out.append((t, w, max(probs, key=probs.get)))
+            held = w
     finally:
         logger.enable("flowmacro.portfolio")
-    return pd.DataFrame(rows, columns=["date", "net", "gross", "cost", "regime"]).set_index("date")
+    return out
 
 
-def metrics(net: pd.Series) -> dict[str, float]:
+def simulate(cfg: StrategyConfig, scores: pd.DataFrame, px: pd.DataFrame) -> pd.DataFrame:
+    """Net returns per holding period, indexed by the period's END execution date.
+
+    Columns: net, gross, cost, turnover, regime (held), bench (60/40 SPY/AGG).
+    """
+    decs = decisions(cfg, scores, px)
+    dates = pd.DatetimeIndex([d for d, _, _ in decs])
+    # Execute only on US market days (BTC rows include weekends/holidays), and
+    # value each asset at its latest close on or before that day — the same
+    # rule paper trading's _price_on() uses. Without this, holiday weeks
+    # silently earned 0%.
+    market_days = px["SPY"].dropna().index if "SPY" in px.columns else px.dropna(how="all").index
+    execs = _execution_dates(dates, market_days)
+    px = px.ffill()
+    rows = []
+    prev_w = None
+    for (d0, w0, reg0), (d1, _, _) in zip(decs[:-1], decs[1:]):
+        if d0 not in execs.index or d1 not in execs.index:
+            continue
+        e0, e1 = execs[d0], execs[d1]
+        r = px.loc[e1] / px.loc[e0] - 1
+        gross = sum(v * float(r.get(a, np.nan)) for a, v in w0.items()
+                    if a != "Cash" and pd.notna(r.get(a, np.nan)))
+        to = turnover(prev_w, w0)
+        cost = turnover_cost(prev_w, w0)
+        bench = sum(v * float(r.get(a, 0.0)) for a, v in BENCHMARK_6040.items() if pd.notna(r.get(a, np.nan)))
+        rows.append((e1, (1 + gross) * (1 - cost) - 1, gross, cost, to, reg0, bench))
+        prev_w = w0
+    return pd.DataFrame(rows, columns=["date", "net", "gross", "cost", "turnover", "regime", "bench"]).set_index("date")
+
+
+def _sim_worker(args):
+    cfg, scores, px = args
+    return cfg.version, simulate(cfg, scores, px)
+
+
+def run_many(configs: list[StrategyConfig], scores: pd.DataFrame, px: pd.DataFrame,
+             workers: int = 8) -> dict[str, pd.DataFrame]:
+    """simulate() for many configs in parallel → {version: result frame}."""
+    with ProcessPoolExecutor(workers) as ex:
+        return dict(ex.map(_sim_worker, [(c, scores, px) for c in configs], chunksize=4))
+
+
+def metrics(net: pd.Series, periods_per_year: float = WEEKS_PER_YEAR) -> dict[str, float]:
     net = net.dropna()
     if len(net) < 2:
         return {"cagr_pct": np.nan, "sharpe": np.nan, "max_dd_pct": np.nan, "hit_rate_pct": np.nan, "weeks": len(net)}
     eq = (1 + net).cumprod()
-    years = len(net) / WEEKS_PER_YEAR
+    years = len(net) / periods_per_year
     sd = net.std()
     return {
         "cagr_pct": float((eq.iloc[-1] ** (1 / years) - 1) * 100),
-        "sharpe": float(net.mean() / sd * np.sqrt(WEEKS_PER_YEAR)) if sd > 0 else np.nan,
+        "sharpe": float(net.mean() / sd * np.sqrt(periods_per_year)) if sd > 0 else np.nan,
         "max_dd_pct": float((1 - eq / eq.cummax()).max() * 100),
         "hit_rate_pct": float((net > 0).mean() * 100),
         "weeks": int(len(net)),
