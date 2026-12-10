@@ -478,7 +478,7 @@ def _regime_timeline_chart(rb_df: pd.DataFrame, ml_rows: list) -> go.Figure:
 st.markdown("""<style>
 .stApp { background-color: #0a0e1a !important; }
 .block-container {
-    padding-top: 0.6rem !important;
+    padding-top: 3.6rem !important;  /* clear Streamlit's fixed header (~3.4rem) so the status bar is not hidden under it */
     padding-bottom: 2rem !important;
     max-width: 1400px !important;
 }
