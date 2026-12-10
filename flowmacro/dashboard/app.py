@@ -225,23 +225,6 @@ def load_backtest_oos() -> pd.Series:
         return pd.Series(dtype=float)
 
 
-@st.cache_data(ttl=86400)
-def load_backtest_portb() -> pd.DataFrame:
-    """Walk-forward ML-blend backtest (Port B) — 2020-present.
-    Columns: ml_blend_value, rb_value, ml_cum_pct, rb_cum_pct etc.
-    Starting value = $10,000 (normalise when computing returns).
-    """
-    try:
-        here = pathlib.Path(__file__).resolve()
-        root = here.parent.parent.parent
-        path = root / "scripts" / "backtest_ml_blend.csv"
-        df = pd.read_csv(str(path), parse_dates=["date"])
-        df = df.set_index("date").sort_index()
-        return df
-    except Exception:
-        return pd.DataFrame()
-
-
 @st.cache_data(ttl=3600)
 def load_ticker_prices_rv(ticker: str, start: str) -> pd.Series:
     try:
@@ -251,20 +234,6 @@ def load_ticker_prices_rv(ticker: str, start: str) -> pd.Series:
         return df["Close"].squeeze().dropna()
     except Exception:
         return pd.Series(dtype=float)
-
-
-@st.cache_data(ttl=300)
-def load_portfolio_b_live() -> dict | None:
-    try:
-        from flowmacro.data.store import read_paper_portfolio_ml
-        df = read_paper_portfolio_ml()
-        if df.empty:
-            return None
-        latest_val = float(df["portfolio_value"].iloc[-1])
-        pnl_pct    = (latest_val / 3_000.0 - 1) * 100
-        return {"value_usd": latest_val, "pnl_pct": pnl_pct, "n_weeks": len(df)}
-    except Exception:
-        return None
 
 
 @st.cache_data(ttl=300)
@@ -354,16 +323,6 @@ def _series_ret(series: pd.Series, start: str) -> float | None:
     return (float(sub.iloc[-1]) / float(sub.iloc[0]) - 1) * 100
 
 
-def _portb_ret(df: pd.DataFrame, start: str) -> float | None:
-    """Return % gain for Port B (ML-blend) from backtest CSV starting at `start`."""
-    if df.empty or "ml_blend_value" not in df.columns:
-        return None
-    sub = df[df.index >= pd.Timestamp(start)]["ml_blend_value"].dropna()
-    if len(sub) < 2:
-        return None
-    return (float(sub.iloc[-1]) / float(sub.iloc[0]) - 1) * 100
-
-
 def _ret_6040(spy: pd.Series, agg: pd.Series, start: str) -> float | None:
     s = pd.Timestamp(start)
     spy_s = spy[spy.index >= s].dropna()
@@ -384,8 +343,10 @@ def _prob_bars_chart(probs: dict[str, float]) -> go.Figure:
         x=values, y=labels, orientation="h",
         marker=dict(color=colors, line=dict(color="rgba(0,0,0,0)", width=0)),
         text=[f"{v:.1f}%" for v in values],
-        textposition="inside",
-        textfont=dict(color="#000000", size=11, family="monospace"),
+        # small bars: label outside, never rotated (it overflowed the bar)
+        textposition=["inside" if v >= 18 else "outside" for v in values],
+        textangle=0, cliponaxis=False,
+        textfont=dict(color=["#000000" if v >= 18 else "#c8cde0" for v in values], size=11, family="monospace"),
         hovertemplate="%{y}: %{x:.1f}%<extra></extra>",
     ))
     fig.update_layout(
@@ -578,7 +539,6 @@ thesis        = load_latest_thesis()
 thb_rate      = load_thb_rate()
 paper         = load_paper_portfolio()
 _oos_rv       = load_backtest_oos()
-_portb_rv     = load_backtest_portb()
 _spy_rv       = load_ticker_prices_rv("SPY", start="2021-01-01")
 _agg_rv       = load_ticker_prices_rv("AGG", start="2021-01-01")
 _hist_df      = load_regime_history(weeks=52)
@@ -715,12 +675,14 @@ with col_l:
             x=pcts, y=labels, orientation="h",
             marker=dict(color=colors, line=dict(color="rgba(0,0,0,0)", width=0)),
             text=[f"{v:.0f}%" for v in pcts],
-            textposition="inside",
-            textfont=dict(color="#000", size=10, family="monospace"),
+            textposition=["inside" if v >= max(pcts) * 0.3 else "outside" for v in pcts],
+            textangle=0, cliponaxis=False,
+            textfont=dict(color=["#000" if v >= max(pcts) * 0.3 else "#c8cde0" for v in pcts],
+                          size=10, family="monospace"),
             hovertemplate="%{y}: %{x:.1f}%<extra></extra>",
         ))
         fig_alloc.update_layout(
-            xaxis=dict(range=[0, max(pcts) * 1.12], showgrid=False, showticklabels=False),
+            xaxis=dict(range=[0, max(pcts) * 1.2], showgrid=False, showticklabels=False),
             yaxis=dict(showgrid=False, color="#6b7a99",
                        tickfont=dict(family="monospace", size=9), autorange="reversed"),
             height=max(180, len(assets) * 27),
@@ -856,15 +818,13 @@ with col_r:
         "<div style='display:flex;gap:20px;flex-wrap:wrap'>"
         "<span><b style='color:#c9a84c'>Port A</b>"
         "<span style='color:#6b7a99'> — Rule-based V3 (regime signals)</span></span>"
-        "<span><b style='color:#bf5fff'>Port B</b>"
-        "<span style='color:#6b7a99'> — ML-blend 30% + rule 70%</span></span>"
+        "<span style='color:#6b7a99'>Port B (ML blend) ปลดแล้ว 10 ธ.ค. 2026 — ประวัติอยู่หน้า A/B Test</span>"
         "</div></div>",
         unsafe_allow_html=True,
     )
 
     # Side-by-side value cards
-    _ppb = load_portfolio_b_live()
-    _ca, _cb = st.columns(2)
+    _ca = st.container()
 
     with _ca:
         if paper:
@@ -896,37 +856,7 @@ with col_r:
                 unsafe_allow_html=True,
             )
 
-    with _cb:
-        if _ppb:
-            _ppb_col   = "#2ecc71" if _ppb["pnl_pct"] >= 0 else "#e74c3c"
-            _ppb_arrow = "▲" if _ppb["pnl_pct"] >= 0 else "▼"
-            st.markdown(
-                f"<div style='background:#0f1522;border:1px solid #bf5fff33;"
-                f"border-top:2px solid #bf5fff;border-radius:8px;padding:10px 12px'>"
-                f"<div style='font-size:0.6rem;color:#bf5fff;font-family:monospace;"
-                f"text-transform:uppercase;letter-spacing:1px;margin-bottom:4px'>"
-                f"Port B · {_ppb['n_weeks']}w</div>"
-                f"<div style='font-size:1.25rem;font-weight:bold;color:#e8eaf0;"
-                f"font-family:monospace'>${_ppb['value_usd']:,.0f}</div>"
-                f"<div style='font-size:0.7rem;color:#6b7a99;font-family:monospace'>&nbsp;</div>"
-                f"<div style='font-size:0.9rem;color:{_ppb_col};font-family:monospace;margin-top:2px'>"
-                f"{_ppb_arrow} {_ppb['pnl_pct']:+.1f}%</div>"
-                f"</div>",
-                unsafe_allow_html=True,
-            )
-        else:
-            st.markdown(
-                "<div style='background:#0f1522;border:1px solid #bf5fff33;"
-                "border-top:2px solid #bf5fff;border-radius:8px;padding:10px 12px;"
-                "font-family:monospace'>"
-                "<div style='font-size:0.6rem;color:#bf5fff;text-transform:uppercase;"
-                "letter-spacing:1px;margin-bottom:4px'>Port B</div>"
-                "<div style='color:#3a4060;font-size:0.82rem'>data after first Friday</div>"
-                "</div>",
-                unsafe_allow_html=True,
-            )
-
-    # Combined return table: Port A | Port B | SPY | 60/40
+    # Return table: Port A vs the one benchmark, 60/40 (issue #12)
     st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
     _live_weeks = (date.today() - date(2026, 6, 3)).days // 7
     _rv_periods = [
@@ -937,23 +867,19 @@ with col_r:
         (f"Live ({_live_weeks}w)", "2026-06-03", True),
     ]
 
-    _portb_last = _portb_rv.index[-1].strftime("%Y-%m-%d") if not _portb_rv.empty else "—"
+    _bt_last = _oos_rv.index[-1].strftime("%Y-%m-%d") if not _oos_rv.empty else "—"
     _rv_rows = []
     for _pl, _ps, _is_live in _rv_periods:
         _fm_a = paper["pnl_pct"] if (_is_live and paper) else _series_ret(_oos_rv, _ps)
-        _fm_b = _ppb["pnl_pct"]  if (_is_live and _ppb)  else _portb_ret(_portb_rv, _ps)
-        _spy  = _series_ret(_spy_rv, _ps)
         _rv_rows.append({
             "Period":  _pl,
             "Port A":  _fmt_ret(_fm_a),
-            "Port B":  _fmt_ret(_fm_b),
-            "SPY":     _fmt_ret(_spy),
             "60/40":   _fmt_ret(_ret_6040(_spy_rv, _agg_rv, _ps)),
         })
 
     st.dataframe(pd.DataFrame(_rv_rows), use_container_width=True, hide_index=True)
     st.caption(
-        f"Port A/B YTD–5Y = walk-forward backtest OOS (2020–{_portb_last})  ·  "
+        f"YTD–5Y = walk-forward backtest OOS (2020–{_bt_last})  ·  "
         "Live row = ผลจริง paper trading (เริ่ม Jun 2026)"
     )
 
@@ -961,7 +887,17 @@ with col_r:
 _email_txt = _latest_weekly_email()
 with st.expander("อีเมลรายสัปดาห์ล่าสุด (ข้อความเดียวกับอีเมล / LINE)", expanded=False):
     if _email_txt:
-        st.code(_email_txt, language=None)
+        # pre-wrap, not st.code: email lines run to ~125 characters and
+        # st.code (Streamlit 1.38) does not wrap them on narrow screens
+        import html as _html
+        # newlines -> <br>: st.markdown would otherwise join the lines
+        _email_html = "<br>".join(_html.escape(_l) for _l in _email_txt.splitlines())
+        st.markdown(
+            "<div style='white-space:pre-wrap;word-break:break-word;font-family:monospace;"
+            "font-size:0.78rem;background:#0a111f;border:1px solid #1e2d45;border-radius:8px;"
+            f"padding:12px;color:#c8cde0'>{_email_html}</div>",
+            unsafe_allow_html=True,
+        )
     else:
         st.caption("ยังไม่มี: weekly job จะเขียน public/weekly_email.txt ในรอบถัดไป")
 
