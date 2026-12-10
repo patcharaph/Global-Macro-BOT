@@ -47,6 +47,18 @@ def compute_regime_probabilities(
     return probs
 
 
+def dominant_regime(probs: dict[str, float]) -> tuple[str, float]:
+    """The single canonical regime label: highest V3 softmax probability.
+
+    Returns (regime, probability in percent). This is what drives the
+    allocation, so every channel (email, LINE, dashboard, regime_history,
+    AI thesis) reports this label — see issue #5. The V2 hard classifier
+    (classifier.classify, with TRANSITIONING) is a secondary diagnostic only.
+    """
+    regime = max(probs, key=lambda r: probs[r])
+    return regime, float(probs[regime]) * 100.0
+
+
 def compute_ml_blended_probs(
     rule_probs: dict[str, float],
     ml_regime: str,

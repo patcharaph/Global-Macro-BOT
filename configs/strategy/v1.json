@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "tau": 20.0,
+  "momentum_threshold": -0.05,
+  "vol_target": 0.1,
+  "invested_fraction": 0.8,
+  "rebalance_band": 0.0,
+  "created": "2026-06-11",
+  "notes": "Baseline V3 as run live since 2026-06: softmax tau=20, dual momentum 13W/26W cut at -5%, vol target 10%, 20% cash buffer.",
+  "extra": {}
+}

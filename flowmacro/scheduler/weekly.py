@@ -4,14 +4,16 @@ import pandas as pd
 from loguru import logger
 from flowmacro.data.sources.fred import fetch_series
 from flowmacro.data.store import upsert_series, read_series
+from flowmacro.data.point_in_time import fetch_and_store_vintages, read_point_in_time
 from flowmacro.regime.indicators import INDICATORS, normalize
 from flowmacro.regime.scorer import compute_scores
 from flowmacro.regime.classifier import classify
-from flowmacro.regime.probabilities import compute_regime_probabilities
+from flowmacro.regime.probabilities import compute_regime_probabilities, dominant_regime
 from flowmacro.portfolio.allocator import REGIME_WEIGHTS, compute_blended_weights
 from flowmacro.portfolio.momentum_filter import apply_momentum_filter
 from flowmacro.portfolio.vol_targeting import apply_vol_targeting
 from flowmacro.portfolio.rebalance import needs_rebalance, compute_trades
+from flowmacro.strategy import config as strategy_config
 
 _FRED_SERIES = [
     "T10Y2Y", "BAA10Y", "T5YIE", "ICSA",
@@ -32,10 +34,11 @@ _REGIME_CODE = {
 }
 _REGIME_NAME = {v: k for k, v in _REGIME_CODE.items()}
 
-_LOW_CONFIDENCE_THRESHOLD = 25.0  # was 60 — historical max confidence is 68.8, so 60
-                                   # fired on 99.3% of weeks regardless of regime change.
-                                   # 25 ~= p75-p80 of 854wk history → fires ~21% of weeks,
-                                   # comparable to natural regime-change frequency (~1/4.8wk).
+# Applies to the V3 dominant probability (%), the canonical confidence since
+# issue #5. 40% is where the dashboard's signal strength turns WEAK
+# ((p - 25) / 75 < 20%), so email, LINE and dashboard agree on "low".
+# (The old 25.0 threshold was for the V2 distance-from-centre figure.)
+_LOW_CONFIDENCE_THRESHOLD = 40.0
 _USE_ML_V2 = False   # flip to True after graduation + promote_model_v2.py
 
 # Live trading gate — set FLOWMACRO_LIVE_TRADING=true in GitHub Actions secrets to enable
@@ -105,17 +108,25 @@ def run() -> None:
             except Exception as exc:
                 logger.warning(f"COT {cot_id} skipped: {exc}")
 
+        # 2c. ALFRED first releases (pit_* series) for revised monthly/quarterly
+        #     FRED data, so values are dated by publication, not observation (#7)
+        try:
+            logger.info(f"ALFRED vintages stored: {fetch_and_store_vintages()}")
+        except Exception as exc:
+            logger.warning(f"ALFRED vintages skipped: {exc}")
+
         # Compute CPI YoY (% change from 12 months ago)
         cpi_raw = read_series("CPIAUCSL", start="2004-01-01")
         if not cpi_raw.empty:
             cpi_yoy = cpi_raw.pct_change(12) * 100
             upsert_series("cpi_yoy", cpi_yoy.dropna())
 
-        # 3. Read indicators from Supabase, resample to daily, compute current percentile
+        # 3. Read indicators point-in-time (indexed by publication date, same as
+        #    the backtests), resample to daily, compute current percentile
         normalized_latest: dict[str, float] = {}
         for ind in INDICATORS:
             try:
-                raw = read_series(ind.series_id, start=_START_COMPUTE)
+                raw = read_point_in_time(ind.series_id, start=_START_COMPUTE)
                 if raw.empty:
                     logger.warning(f"No data for {ind.name} ({ind.series_id})")
                     continue
@@ -137,14 +148,20 @@ def run() -> None:
         axis_scores = compute_scores(scores_df)
         growth    = float(axis_scores["growth_score"].iloc[0])
         inflation = float(axis_scores["inflation_score"].iloc[0])
-        result    = classify(growth, inflation)  # kept for ML comparison + dominant label
+        # V2 hard classifier: secondary diagnostic only (and ML shadow comparison)
+        result    = classify(growth, inflation)
 
-        # V3 Step 2: Softmax regime probabilities
-        regime_probs = compute_regime_probabilities(growth, inflation)
-        dominant_regime = max(regime_probs, key=lambda r: regime_probs[r])
+        # Active strategy config (versioned, issue #8) sets every tunable knob
+        _cfg = strategy_config.active()
+        logger.info(f"Strategy config: {_cfg.version} {_cfg.params()}")
+
+        # V3 Step 2: Softmax regime probabilities → canonical label (issue #5)
+        regime_probs = strategy_config.regime_probs(_cfg, growth, inflation)
+        regime, regime_conf = dominant_regime(regime_probs)
 
         logger.info(
-            f"Regime={result.regime} confidence={result.confidence:.1f}% "
+            f"Regime={regime} (V3 dominant {regime_conf:.1f}%) "
+            f"V2={result.regime} distance={result.confidence:.1f} "
             f"growth={growth:.1f} inflation={inflation:.1f} | "
             + " ".join(f"{r[:4]}={p:.2%}" for r, p in regime_probs.items())
         )
@@ -165,18 +182,8 @@ def run() -> None:
             except Exception as _exc:
                 logger.warning(f"Price history for {_ticker} skipped: {_exc}")
 
-        if _price_frames:
-            price_history = pd.DataFrame(_price_frames)
-            returns_df = price_history.pct_change().dropna()
-            blended_weights = apply_momentum_filter(blended_weights, price_history)
-            blended_weights = apply_vol_targeting(blended_weights, returns_df)
-            logger.info(f"Final blended weights (post-filter): {blended_weights}")
-        else:
-            logger.warning("No price history available — skipping momentum filter and vol targeting")
-
-        # V3 Step 6: Rebalance band check (informational for paper trading)
-        # end=yesterday excludes any row already written by an earlier run today
-        # (e.g. a manual re-run after the scheduled one) — mirrors the same
+        # Last week's final weights. end=yesterday excludes any row already
+        # written by an earlier run today (e.g. a manual re-run) — mirrors the
         # guard read_last_portfolio_b_weights() applies for Portfolio B.
         _prev_weights: dict[str, float] = {}
         try:
@@ -191,6 +198,19 @@ def run() -> None:
                     _prev_weights[_asset] = float(_s.dropna().iloc[-1])
         except Exception:
             pass
+
+        price_history = pd.DataFrame(_price_frames) if _price_frames else None
+        if price_history is not None:
+            returns_df = price_history.pct_change().dropna()
+        else:
+            logger.warning("No price history available — skipping momentum filter and vol targeting")
+        # Momentum filter, vol targeting, cash scale and rebalance band per config
+        blended_weights = strategy_config.apply_config(
+            _cfg, regime_probs, price_history, held=_prev_weights or None,
+        )
+        logger.info(f"Final blended weights (post-filter): {blended_weights}")
+
+        # V3 Step 6: Rebalance band check (informational for paper trading)
 
         if _prev_weights:
             _should_rebal = needs_rebalance(_prev_weights, blended_weights)
@@ -245,8 +265,12 @@ def run() -> None:
 
         # 5. Store regime data
         today_ts = pd.Timestamp(date.today())
-        upsert_series("regime_code",       pd.Series([float(_REGIME_CODE[result.regime])], index=[today_ts]))
-        upsert_series("regime_confidence", pd.Series([result.confidence], index=[today_ts]))
+        # regime_code / regime_confidence = V3 dominant label + probability %
+        # from 2026-12 (issue #5); earlier rows hold the V2 classifier values.
+        upsert_series("regime_code",       pd.Series([float(_REGIME_CODE[regime])], index=[today_ts]))
+        upsert_series("regime_confidence", pd.Series([regime_conf], index=[today_ts]))
+        upsert_series("regime_v2_code",    pd.Series([float(_REGIME_CODE[result.regime])], index=[today_ts]))
+        upsert_series("regime_v2_distance", pd.Series([result.confidence], index=[today_ts]))
         upsert_series("growth_score",      pd.Series([growth], index=[today_ts]))
         upsert_series("inflation_score",   pd.Series([inflation], index=[today_ts]))
 
@@ -263,7 +287,7 @@ def run() -> None:
         # 5c. Write to regime_history (queryable history table, one row per week)
         from flowmacro.data.store import upsert_regime_history
         upsert_regime_history(
-            str(date.today()), result.regime, result.confidence, growth, inflation
+            str(date.today()), regime, regime_conf, growth, inflation
         )
 
         # 5d. Shadow ML prediction (does not affect portfolio — logging only)
@@ -274,6 +298,8 @@ def run() -> None:
             from flowmacro.data.store import upsert_ml_regime_history
             ml_features = {**normalized_latest, "growth_score": growth, "inflation_score": inflation}
             ml_regime, ml_confidence = predict_ml(ml_features)
+            # ML graduation tracks agreement with the V2 rule-based classifier
+            # it was benchmarked against; unchanged by issue #5.
             agrees = ml_regime == result.regime
             upsert_ml_regime_history(str(date.today()), ml_regime, ml_confidence, result.regime)
             logger.info(
@@ -292,11 +318,35 @@ def run() -> None:
         paper_summary = ""
         try:
             from flowmacro.broker.paper_portfolio import update as paper_update
-            paper_summary = paper_update(result.regime, date.today())
+            paper_summary = paper_update(regime, date.today(), new_weights=blended_weights)
             if paper_summary:
                 logger.info(f"Paper portfolio updated:\n{paper_summary}")
         except Exception as exc:
             logger.warning(f"Paper portfolio update skipped: {exc}")
+
+        # 5g. Strategy ledger (issue #8): live config + every shadow config,
+        #     same return/cost/benchmark accounting, one row each per week
+        _shadow_lines: list[str] = []
+        try:
+            from flowmacro.strategy import ledger
+            from flowmacro.broker.paper_portfolio import _price_on
+            ledger.record(_cfg.version, "live", date.today(), regime, regime_conf,
+                          blended_weights, _price_on)
+            for _sc in strategy_config.shadows():
+                _sp = strategy_config.regime_probs(_sc, growth, inflation)
+                _sr, _sconf = dominant_regime(_sp)
+                _sprev = ledger.last_row_before(_sc.version, date.today())
+                _sw = strategy_config.apply_config(
+                    _sc, _sp, price_history, held=(_sprev or {}).get("weights"),
+                )
+                _row = ledger.record(_sc.version, "shadow", date.today(), _sr, _sconf, _sw, _price_on)
+                _net = _row["net_return"]
+                _shadow_lines.append(
+                    f"  {_sc.version}: {_sr} {_sconf:.0f}%  week "
+                    + (f"{_net*100:+.2f}%" if _net is not None else "(first week)")
+                )
+        except Exception as exc:
+            logger.warning(f"Strategy ledger skipped: {exc}")
 
         # Step 6B: Portfolio B (ML-assisted) — virtual only, no live trades
         _pb_weights_final: dict[str, float] | None = None
@@ -329,7 +379,11 @@ def run() -> None:
                     if not _pb_prev_series.empty else 3_000.0
                 )
 
-                _pb_value = compute_virtual_b_value(_pb_weights, date.today())
+                # Return over the past week is earned by LAST week's B weights;
+                # this week's weights only set the rebalance cost (issue #4).
+                _pb_value = compute_virtual_b_value(
+                    _prev_b_weights, date.today(), new_weights=_pb_weights,
+                )
                 _pb_return = (_pb_value - _pb_prev) / _pb_prev if _pb_prev > 0 else 0.0
 
                 upsert_paper_portfolio_ml(
@@ -406,14 +460,14 @@ def run() -> None:
         #    should_send=True (regime changed / low confidence / first run) -> tagged ALERT.
         #    should_send=False (routine, no change)                          -> tagged Update.
         previous = _previous_regime()
-        should_send, reason = _should_alert(result.regime, result.confidence, previous)
+        should_send, reason = _should_alert(regime, regime_conf, previous)
         _tag = "ALERT" if should_send else "Update"
 
         # 7. Generate AI thesis
         thesis_body = ""
         try:
             from flowmacro.thesis.generator import generate_thesis, save_thesis
-            thesis = generate_thesis(result.regime, result.confidence, growth, inflation)
+            thesis = generate_thesis(regime, regime_conf, growth, inflation)
             save_thesis(thesis)
             thesis_body = (
                 f"\n\n{'─'*40}\n"
@@ -458,14 +512,21 @@ def run() -> None:
             prev_b=_prev_b_weights,
         )
 
+        _shadow_section = (
+            "Shadow configs (paper only):\n" + "\n".join(_shadow_lines) + "\n"
+            if _shadow_lines else ""
+        )
         body = (
             f"Date:            {date.today()}\n"
-            f"Regime:          {result.regime}\n"
+            f"Regime:          {regime}  (V3 dominant — drives the allocation)\n"
             f"Previous:        {prev_str}\n"
-            f"Confidence:      {result.confidence:.1f}%\n"
+            f"V3 dominant probability: {regime_conf:.1f}%\n"
+            f"V2 classifier:   {result.regime}  (distance from centre {result.confidence:.1f} / 100)\n"
             f"Growth Score:    {growth:.1f}\n"
             f"Inflation Score: {inflation:.1f}\n"
             f"Reason:          {reason}\n"
+            f"Strategy config: {_cfg.version}\n"
+            f"{_shadow_section}"
             f"\nRegime Probabilities (V3 blend):\n{probs_lines}\n"
             f"Top 2: {top2_str}\n"
             f"\n{alloc_section}\n"
@@ -475,12 +536,19 @@ def run() -> None:
             f"{paper_section}"
             f"{_exec_section}"
         )
-        _subject = f"[{_tag}] Regime: {result.regime} ({result.confidence:.0f}%)  [{top2_str}]"
+        _subject = f"[{_tag}] Regime: {regime} ({regime_conf:.0f}%)  [{top2_str}]"
         send_alert(_subject, body)
         logger.info(f"Weekly email sent [{_tag}]: {reason}")
 
         from flowmacro.alerts.line import send_line
         send_line(f"{_subject}\n\n{body}")
+
+        # Public freshness snapshot (committed by the workflow, issue #6)
+        try:
+            from flowmacro.export.snapshot import write_from_store
+            logger.info(f"Wrote {write_from_store('weekly')}")
+        except Exception as exc:
+            logger.warning(f"Public snapshot skipped: {exc}")
 
         logger.info("Weekly job: done")
 

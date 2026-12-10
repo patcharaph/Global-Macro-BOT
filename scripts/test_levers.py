@@ -21,6 +21,7 @@ import yfinance as yf
 from loguru import logger
 
 from flowmacro.data.store import read_series
+from flowmacro.data.point_in_time import read_point_in_time
 from flowmacro.regime.indicators import INDICATORS, normalize
 from flowmacro.regime.scorer import compute_scores
 from flowmacro.regime.classifier import classify_series
@@ -42,7 +43,7 @@ def build_normalized() -> pd.DataFrame:
     normalized = {}
     for ind in INDICATORS:
         try:
-            raw  = read_series(ind.series_id, start=_START_WARMUP)
+            raw  = read_point_in_time(ind.series_id, start=_START_WARMUP)
             if raw.empty:
                 continue
             daily  = raw.resample("D").ffill()

@@ -60,22 +60,18 @@ def load_ticker_prices(ticker: str, start: str) -> pd.Series:
 
 
 @st.cache_data(ttl=300)
-def load_regime_probs() -> dict[str, float] | None:
+def load_final_weights() -> dict[str, float]:
+    """Final post-filter weights the weekly job stored (same as the email/LINE
+    alert) — not a fresh softmax recomputation that skips the momentum/vol
+    filters. See issue #4."""
     try:
-        from flowmacro.data.store import read_series
-        probs: dict[str, float] = {}
-        for regime, sid in [
-            ("GOLDILOCKS",  "regime_prob_goldilocks"),
-            ("REFLATION",   "regime_prob_reflation"),
-            ("STAGFLATION", "regime_prob_stagflation"),
-            ("DEFLATION",   "regime_prob_deflation"),
-        ]:
-            s = read_series(sid, start=str(date.today() - timedelta(days=8)))
-            if not s.empty:
-                probs[regime] = float(s.dropna().iloc[-1])
-        return probs if len(probs) == 4 else None
+        from flowmacro.data.store import read_latest_blend_weights
+        from flowmacro.broker.paper_portfolio import _all_regime_tickers
+        return read_latest_blend_weights(
+            _all_regime_tickers(), start=str(date.today() - timedelta(days=14))
+        )
     except Exception:
-        return None
+        return {}
 
 
 values    = load_paper_values()
@@ -138,7 +134,7 @@ with c4:
     )
     if not regimes.empty:
         conf = float(regimes["confidence"].iloc[-1])
-        st.caption(f"Confidence: {conf:.1f}%")
+        st.caption(f"V3 dominant probability: {conf:.1f}% (rows before 2026-12 = V2 distance)")
 
 if weeks_tracked < 4:
     st.info(
@@ -234,12 +230,10 @@ st.divider()
 # ── C.2 Position P&L ──────────────────────────────────────────────────────────
 st.subheader("Position P&L — This Week")
 
-_probs = load_regime_probs()
-if _probs is None:
-    st.info("ไม่พบ regime probabilities — รัน weekly job ก่อน")
+_cur_weights = load_final_weights()
+if not _cur_weights:
+    st.info("ไม่พบสัดส่วนที่บันทึกไว้ (blend_weight_*) — รัน weekly job ก่อน")
 else:
-    from flowmacro.portfolio.allocator import compute_blended_weights as _cbw
-    _cur_weights = _cbw(_probs)
     _week_lookback = str(date.today() - timedelta(days=10))
 
     _pos_rows = []
@@ -280,10 +274,14 @@ st.info(
     "| Conservative   |  0.7   |  ~10%/ปี               |\n"
     "| Base case      |  1.0   |  ~14%/ปี               |\n"
     "| Good case      |  1.3   |  ~17%/ปี               |\n\n"
-    "MaxDD คาดหวัง ≤ 12%  •  ตัวเลขจาก V3 OOS mean Sharpe = 1.06, mean MaxDD = 8.8%"
+    "MaxDD คาดหวัง ≤ 12%  •  ตัวเลขจาก V3 OOS mean Sharpe = 1.06, mean MaxDD = 8.8%\n\n"
+    "⚠️ ตัวเลขชุดนี้มาจาก backtest ก่อนแก้ look-ahead (issue #7) — ผลแบบ point-in-time "
+    "และการเทียบกับผล paper จริงดูที่หน้า **Strategy Lab**"
 )
 
 st.caption(
     "Paper portfolio tracks FlowMacro weekly regime signals with $3,000 virtual capital.  "
-    "Rebalances every Friday.  Transaction costs: 0.1% round-trip."
+    "Rebalances every Friday into the stored post-filter weights; each week's return "
+    "uses the previous Friday's weights.  Transaction cost: 0.1% round-trip "
+    "(5 bps per side) charged on turnover from 2026-12 onward."
 )

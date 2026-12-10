@@ -42,5 +42,7 @@ jobs:
           git config user.name "github-actions[bot]"
           echo "${{ github.run_id }}" > scheduler/last_run.txt
           git add scheduler/last_run.txt
-          git commit -m "chore: heartbeat ${{ github.run_id }}" || true
+          git add public/latest.json || true
+          git commit -m "chore: heartbeat + public snapshot ${{ github.run_id }}" || true
+          git pull --rebase -X theirs -q || true
           git push || true

@@ -133,3 +133,22 @@ def test_ml_blended_rule_is_copy_not_reference():
     result = compute_ml_blended_probs(original, "REFLATION", 94.8)
     result.rule["GOLDILOCKS"] = 999.0
     assert original["GOLDILOCKS"] == 0.21  # mutation guard
+
+
+# ── Issue #5: one canonical label for every channel ───────────────────────────
+
+def test_dominant_regime_returns_argmax_and_percent():
+    from flowmacro.regime.probabilities import compute_regime_probabilities, dominant_regime
+    # Same inputs as the 2026-11-13 run where email said 31.6% and dashboard 61%
+    probs = compute_regime_probabilities(70.1, 61.4)
+    regime, pct = dominant_regime(probs)
+    assert regime == "REFLATION"
+    assert pct == pytest.approx(probs["REFLATION"] * 100)
+    assert 55 < pct < 65
+
+
+def test_dominant_regime_never_transitioning():
+    from flowmacro.regime.probabilities import compute_regime_probabilities, dominant_regime
+    regime, pct = dominant_regime(compute_regime_probabilities(50.0, 50.0))
+    assert regime != "TRANSITIONING"
+    assert pct == pytest.approx(25.0)

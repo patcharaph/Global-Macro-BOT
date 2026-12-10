@@ -3,7 +3,8 @@ from datetime import date, timedelta
 import pandas as pd
 from loguru import logger
 from flowmacro.data.sources.prices import fetch_prices
-from flowmacro.data.store import upsert_series
+from flowmacro.data.store import read_series, upsert_series
+from flowmacro.export import snapshot
 
 _PRICE_TICKERS = [
     "SPY", "QQQ", "IWM", "EFA", "EEM", "FXI", "EWJ",
@@ -18,6 +19,37 @@ _PRICE_TICKERS = [
 _START_SEED  = "2005-01-01"   # used only by scripts/seed.py
 _START_DAILY = str(date.today() - timedelta(days=7))
 _BTC_START_DAILY = str(date.today() - timedelta(days=7))
+
+# Derived trend indicators need far more history than the 7-day fetch window:
+# spy_200ma needs 200 trading days, dxy_trend 20. Read ~400 calendar days of
+# stored prices (≈ 275 trading days) so the latest value is always computable.
+_DERIVED_LOOKBACK_DAYS = 400
+_DERIVED_WRITE_ROWS = 10   # only rewrite the tail; older values are unchanged
+
+
+def compute_trend_indicators(spy: pd.Series, uup: pd.Series) -> dict[str, pd.Series]:
+    """Return {series_id: Series} for spy_200ma and dxy_trend (percent vs MA).
+
+    Series too short for their moving average are omitted rather than
+    written as partial/NaN values.
+    """
+    out: dict[str, pd.Series] = {}
+    spy = spy.dropna().sort_index()
+    uup = uup.dropna().sort_index()
+    if len(spy) >= 200:
+        out["spy_200ma"] = ((spy / spy.rolling(200).mean()) - 1).mul(100).dropna()
+    if len(uup) >= 20:
+        out["dxy_trend"] = ((uup / uup.rolling(20).mean()) - 1).mul(100).dropna()
+    return out
+
+
+def _history_with_fresh(series_id: str, fresh: pd.Series) -> pd.Series:
+    """Stored history for series_id with freshly fetched rows overriding it."""
+    start = str(date.today() - timedelta(days=_DERIVED_LOOKBACK_DAYS))
+    hist = read_series(series_id, start=start)
+    combined = pd.concat([hist, fresh.dropna()])
+    combined = combined[~combined.index.duplicated(keep="last")]
+    return combined.sort_index()
 
 
 def run() -> None:
@@ -66,13 +98,14 @@ def run() -> None:
             if not hg.empty and not gc.empty:
                 upsert_series("copper_gold", (hg / gc).dropna())
 
-            spy = prices["SPY"].dropna()
-            if len(spy) >= 200:
-                upsert_series("spy_200ma", ((spy / spy.rolling(200).mean()) - 1).mul(100).dropna())
-
-            uup = prices["UUP"].dropna()
-            if len(uup) >= 20:
-                upsert_series("dxy_trend", ((uup / uup.rolling(20).mean()) - 1).mul(100).dropna())
+            spy = _history_with_fresh("SPY", prices.get("SPY", pd.Series(dtype=float)))
+            uup = _history_with_fresh("UUP", prices.get("UUP", pd.Series(dtype=float)))
+            derived = compute_trend_indicators(spy, uup)
+            for sid in ("spy_200ma", "dxy_trend"):
+                if sid in derived:
+                    upsert_series(sid, derived[sid].tail(_DERIVED_WRITE_ROWS))
+                else:
+                    logger.warning(f"{sid}: not enough stored price history to compute")
 
         except Exception as exc:
             logger.error(f"Daily job failed (Supabase write): {exc}")
@@ -101,6 +134,12 @@ def run() -> None:
         logger.info(f"BTC-USD: {len(btc)} rows upserted")
     except Exception as exc:
         logger.warning(f"BTC fetch skipped: {exc}")
+
+    # ── 6. Public freshness snapshot (committed by the workflow, issue #6) ───────
+    try:
+        logger.info(f"Wrote {snapshot.write_from_store('daily')}")
+    except Exception as exc:
+        logger.warning(f"Public snapshot skipped: {exc}")
 
     logger.info("Daily job: done")
 

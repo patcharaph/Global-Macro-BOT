@@ -43,6 +43,7 @@ import matplotlib.pyplot as plt
 from loguru import logger
 
 from flowmacro.data.sources.fred import fetch_series
+from flowmacro.data.point_in_time import lag_days, shift_to_available
 from flowmacro.data.sources.cot import fetch_cot_net
 from flowmacro.regime.indicators import INDICATORS, normalize
 from flowmacro.regime.scorer import compute_scores
@@ -167,7 +168,9 @@ def main() -> None:
         if raw is None or raw.empty:
             logger.warning(f"  {ind.name}: no data — will be NaN")
             continue
-        daily = raw.resample("D").ffill()
+        # Point-in-time: value usable only from its publication date (issue #7).
+        # Direct FRED downloads carry no vintages, so the fixed fallback lags apply.
+        daily = shift_to_available(raw, lag_days(ind.series_id)).resample("D").ffill()
         normed = normalize(daily, ind, window_years=5)
         weekly = normed.resample("W-FRI").last().rename(ind.name)
         norm_weekly_frames.append(weekly)

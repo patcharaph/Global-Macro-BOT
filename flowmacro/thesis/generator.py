@@ -58,7 +58,7 @@ def generate_thesis(
     user_msg = (
         f"วันที่: {date.today()}\n"
         f"Regime: {regime}\n"
-        f"Confidence: {confidence:.1f}%\n"
+        f"Dominant regime probability (V3 softmax): {confidence:.1f}%\n"
         f"Growth Score: {growth_score:.1f} (percentile rank, 50 = neutral)\n"
         f"Inflation Score: {inflation_score:.1f} (percentile rank, 50 = neutral)\n\n"
         f"วิเคราะห์ regime นี้และให้ macro thesis"

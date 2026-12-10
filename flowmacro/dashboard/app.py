@@ -678,7 +678,7 @@ st.markdown(
     f"<span style='color:{_vix_color}'>{_vix_str}"
     f"&nbsp;<span style='font-size:0.75rem'>[{_vix_label}]</span></span>"
     f"<span style='color:#1e2d45;margin:0 20px;font-size:1.1rem'>│</span>"
-    f"<span style='color:#6b7a99'>Confidence&nbsp;</span>"
+    f"<span style='color:#6b7a99' title='V3 dominant probability — same figure as the weekly email'>V3 prob&nbsp;</span>"
     f"<span style='color:{_conf_color};font-weight:bold'>{_conf_str}</span>"
     f"<span style='color:{_sig_color};font-size:0.75rem;margin-left:6px'>[{_sig_label}]</span>"
     f"<div style='flex:1'></div>"

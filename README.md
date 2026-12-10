@@ -377,3 +377,11 @@ pytest  # 143 tests, 0 failures
 ## Disclaimer
 
 Personal tool สำหรับใช้ส่วนตัวเท่านั้น ไม่ใช่ investment advice
+
+## Public data snapshot
+
+The daily and weekly jobs write `public/latest.json` (latest recommendation, V3 regime and probability, post-filter weights, and the as-of date and freshness of every input series). Read it without logging in:
+
+```bash
+curl -sS https://raw.githubusercontent.com/patcharaph/Global-Macro-BOT/main/public/latest.json
+```
