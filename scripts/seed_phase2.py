@@ -10,7 +10,7 @@ Run once after Phase 2 deployment:
 import sys
 from loguru import logger
 from flowmacro.data.store import upsert_series
-from flowmacro.data.sources.binance import fetch_btc_price
+from flowmacro.data.sources.btc import fetch_btc_price
 from flowmacro.data.sources.cot import fetch_cot_net, MARKET_SERIES
 
 _BTC_START = "2017-08-17"   # earliest reliable Binance data

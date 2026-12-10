@@ -18,7 +18,6 @@ _PRICE_TICKERS = [
 # Fetch 7 days to cover weekends/holidays — full history is already in Supabase
 _START_SEED  = "2005-01-01"   # used only by scripts/seed.py
 _START_DAILY = str(date.today() - timedelta(days=7))
-_BTC_START_DAILY = str(date.today() - timedelta(days=7))
 
 # Derived trend indicators need far more history than the 7-day fetch window:
 # spy_200ma needs 200 trading days, dxy_trend 20. Read ~400 calendar days of
@@ -129,14 +128,23 @@ def run() -> None:
         except Exception:
             pass
 
-    # ── 5. BTC price from Binance ─────────────────────────────────────────────────
+    # ── 5. BTC price: yfinance, Binance fallback (issue #33) ─────────────────────
     try:
-        from flowmacro.data.sources.binance import fetch_btc_price
-        btc = fetch_btc_price(start=_BTC_START_DAILY)
-        upsert_series("BTC-USD", btc.dropna())
-        logger.info(f"BTC-USD: {len(btc)} rows upserted")
+        from flowmacro.data.sources import btc as btc_src
+        hist = read_series(btc_src.SERIES_ID,
+                           start=str(date.today() - timedelta(days=btc_src.MAX_GAP_FILL_DAYS)))
+        last = hist.index.max().date() if len(hist) else None
+        btc = btc_src.fetch_btc_price(start=btc_src.fetch_start(last))
+        upsert_series(btc_src.SERIES_ID, btc.dropna())
+        logger.info(f"BTC-USD: {len(btc)} rows upserted (last stored before run: {last})")
     except Exception as exc:
+        # Was a silent warning for 2.5 months while Binance blocked Actions
         logger.warning(f"BTC fetch skipped: {exc}")
+        try:
+            from flowmacro.alerts.gmail import send_alert
+            send_alert("BTC Price Fetch Failed", f"BTC-USD not updated: {exc}")
+        except Exception:
+            pass
 
     # ── 6. Public freshness snapshot (committed by the workflow, issue #6) ───────
     try:

@@ -44,8 +44,8 @@ jobs:
           git config user.name "github-actions[bot]"
           echo "${{ github.run_id }}" > scheduler/last_run.txt
           git add scheduler/last_run.txt
-          git add public/latest.json || true
-          git add public/weekly_email.txt || true
+          git add public/latest.json || echo "::warning::public/latest.json was not written"
+          git add public/weekly_email.txt || echo "::warning::public/weekly_email.txt was not written"
           git commit -m "chore: heartbeat + public snapshot ${{ github.run_id }}" || true
-          git pull --rebase -X theirs -q || true
-          git push || true
+          git pull --rebase -X theirs -q
+          git push   # no "|| true": a failed push must fail the job (issue #34)
