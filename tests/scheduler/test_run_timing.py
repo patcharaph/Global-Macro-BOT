@@ -38,3 +38,22 @@ def test_manual_run_has_no_delay():
     info = rt.run_info(datetime(2026, 12, 10, 3, 0, tzinfo=UTC), trigger="workflow_dispatch", cron="")
     assert info["delay_minutes"] is None and info["scheduled_for"] is None
     assert rt.describe(info).startswith("Run: workflow_dispatch")
+
+
+def test_decision_week_groups_thursday_and_friday_sessions():
+    """Issue #30: duplicate guard key."""
+    import pandas as pd
+    from flowmacro.scheduler.run_timing import decision_week
+    thu, fri = pd.Timestamp("2026-12-10"), pd.Timestamp("2026-12-11")
+    assert decision_week(thu) == decision_week(fri) == pd.Timestamp("2026-12-07")
+    assert decision_week(pd.Timestamp("2026-12-17")) == pd.Timestamp("2026-12-14")
+
+
+def test_guard_read_error_means_run(monkeypatch):
+    import pandas as pd
+    from flowmacro.scheduler import weekly
+
+    def boom(*a, **k):
+        raise ConnectionError("supabase down")
+    monkeypatch.setattr(weekly, "read_series", boom)
+    assert weekly.already_done(pd.Timestamp("2026-12-07")) is False

@@ -103,11 +103,43 @@ def _should_alert(regime: str, confidence: float, previous: str | None) -> tuple
     return False, "routine weekly update — no regime change, confidence normal"
 
 
+# Duplicate guard (issue #30): the workflow has two Friday crons because
+# GitHub drops or delays scheduled runs; whichever completes first marks the
+# decision week done and the other exits without emailing or trading again.
+DONE_SERIES = "weekly_run_done"
+FORCE_ENV = "FLOWMACRO_FORCE_WEEKLY"
+
+
+def already_done(week: pd.Timestamp) -> bool:
+    """True if a weekly run already completed for this decision week. A read
+    error counts as not done: a duplicate email beats a missed week."""
+    try:
+        done = read_series(DONE_SERIES, start=str(week.date()))
+        return bool(len(done)) and week in done.index
+    except Exception as exc:
+        logger.warning(f"Duplicate guard: could not read {DONE_SERIES} ({exc}); running")
+        return False
+
+
+def mark_done(week: pd.Timestamp) -> None:
+    try:
+        upsert_series(DONE_SERIES, pd.Series([1.0], index=[week]))
+    except Exception as exc:
+        logger.warning(f"Duplicate guard: could not mark week {week.date()} done ({exc})")
+
+
 def run() -> None:
     logger.info("Weekly job: start")
     from datetime import datetime as _dt, timezone as _tz
     from flowmacro.scheduler import run_timing
     _started = _dt.now(_tz.utc)
+    _week = run_timing.decision_week(run_timing.last_closed_session(_started))
+    if os.getenv(FORCE_ENV, "").lower() == "true":
+        logger.info(f"{FORCE_ENV}=true: running even if week {_week.date()} is done")
+    elif already_done(_week):
+        logger.info(f"Weekly job: week of {_week.date()} already done by an earlier run; "
+                    f"nothing to do (set {FORCE_ENV}=true to run again)")
+        return
     try:
         # 1. Run daily job first (update prices + derived indicators)
         from flowmacro.scheduler.daily import run as daily_run
@@ -654,6 +686,7 @@ def run() -> None:
 
         from flowmacro.alerts.line import send_line
         send_line(f"{_subject}\n\n{body}")
+        mark_done(_week)   # after the email: a run that fails earlier is retried
 
         try:
             from flowmacro.export.snapshot import write_weekly_email
