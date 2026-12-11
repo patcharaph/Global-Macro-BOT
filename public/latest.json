@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-11T00:00:52+07:00",
+  "generated_at": "2026-12-11T23:19:49+07:00",
   "job": "daily",
   "recommendation": {
     "run_date": "2026-12-04",
@@ -71,8 +71,8 @@
       },
       "BTC-USD": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -85,29 +85,29 @@
       },
       "DBC": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
       "EEM": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
       "EFA": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
       "GLD": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -120,8 +120,8 @@
       },
       "IEF": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -134,36 +134,36 @@
       },
       "IWM": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
       "QQQ": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
       "SHY": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
       "SLV": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
       "SPY": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -183,8 +183,8 @@
       },
       "TLT": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -197,15 +197,15 @@
       },
       "UUP": {
         "source": "yfinance",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
       "copper_gold": {
         "source": "yfinance (derived)",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -274,8 +274,8 @@
       },
       "dxy_trend": {
         "source": "yfinance (derived)",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -309,8 +309,8 @@
       },
       "spy_200ma": {
         "source": "yfinance (derived)",
-        "as_of": "2026-12-10",
-        "age_days": 1,
+        "as_of": "2026-12-11",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       }
@@ -324,11 +324,11 @@
   },
   "disclaimer": "Research output, not investment advice.",
   "run": {
-    "trigger": "workflow_dispatch",
-    "cron": null,
-    "scheduled_for": null,
-    "started_at": "2026-12-10T17:00:32+00:00",
-    "finished_at": "2026-12-10T17:00:52+00:00",
-    "delay_minutes": null
+    "trigger": "schedule",
+    "cron": "7 1 * * *",
+    "scheduled_for": "2026-12-11T01:07:00+00:00",
+    "started_at": "2026-12-11T16:19:28+00:00",
+    "finished_at": "2026-12-11T16:19:49+00:00",
+    "delay_minutes": 912
   }
 }
