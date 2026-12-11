@@ -1,0 +1,95 @@
+[FlowMacro ALERT] 2026-12-11 | REFLATION (p=36%, down 15pp from 51%) | สัญญาณ: อ่อน | เปลี่ยนพอร์ต 18.6%
+
+1) ACTION: สัญญาณอ่อน - ปรับพอร์ต 18.6%: เพิ่ม TLT +2.1pp, UUP +1.9pp / ลด IWM -4.4pp, DBC -3.2pp  (มุมมองของโมเดล ไม่ใช่คำแนะนำส่วนบุคคล)
+
+2) ความเชื่อมั่น (นิยามเดียว: ความน่าจะเป็นของ regime อันดับ 1)
+  REFLATION 36.2% | ห่างจากอันดับ 2 (GOLDILOCKS 33.7%) 2.6pp | ระดับ: อ่อน (WEAK, strength 15%)
+  REFLATION    36.2%  #######
+  GOLDILOCKS   33.7%  #######
+  STAGFLATION  15.4%  ###
+  DEFLATION    14.7%  ###
+
+3) เปลี่ยนอะไรจากสัปดาห์ก่อน
+  Regime: REFLATION -> REFLATION (ไม่เปลี่ยน)
+  p(REFLATION): down 15pp from 51%
+  สัดส่วนที่เปลี่ยน >= 0.5pp: IWM -4.4pp, CASH +3.9pp, DBC -3.2pp, TLT +2.1pp, UUP +1.9pp, IEF +1.7pp, EEM -1.4pp, SPY -1.3pp, BTC-USD -1.0pp, SHY +0.7pp
+  Turnover 18.6% -> est. cost 0.009% (0.1% round-trip (5 bps per side) on turnover)
+  Filters ที่ทำงานสัปดาห์นี้:
+    trend overlay (dual): BTC-USD 2.4% -> 1.2%
+    trend overlay (dual): EEM 11.6% -> 5.8%
+    trend overlay (dual): GLD 8.9% -> 4.4%
+    trend overlay (dual): IWM 6.9% -> 3.5%
+    trend overlay (dual): QQQ 5.4% -> 2.7%
+    trend overlay (dual): SLV 1.2% -> 0.6%
+
+4) สัดส่วนสุดท้าย (config v1; ชุดเดียวกับที่ paper ใช้)
+  Asset                    held     ret wk     new      chg
+  DBC  Commodities        17.7%     -3.38%   14.6%   -3.2pp
+  SPY  S&P 500            12.4%     -2.62%   11.1%   -1.3pp
+  EEM  EM Stocks           7.2%     -2.95%    5.8%   -1.4pp
+  GLD  Gold                4.2%     -1.97%    4.4%        =
+  TLT  Long Treasury       2.3%     +1.91%    4.4%   +2.1pp
+  UUP  US Dollar           2.5%     +0.52%    4.4%   +1.9pp
+  EFA  Developed ex-US     3.8%     -2.91%    4.0%        =
+  IEF  7-10Y Treasury      1.9%     +1.09%    3.7%   +1.7pp
+  IWM  Small Cap           7.9%     -3.78%    3.5%   -4.4pp
+  QQQ  Nasdaq 100          2.5%     -1.93%    2.7%        =
+  SHY  T-Bill              0.8%     +0.24%    1.5%   +0.7pp
+  BTC  Bitcoin             2.2%     +3.17%    1.2%   -1.0pp
+  SLV  Silver              0.4%     -6.41%    0.6%        =
+  CASH                    34.3%          -   38.2%   +3.9pp
+  (config v1: ทั้งพอร์ตมาจาก regime blend ไม่มี core แยก)
+
+5) Data as-of
+  Prices: close of 2026-12-10
+  Indicator             series                 data date   published     age
+  yield_curve           T10Y2Y                 2026-12-10  2026-12-11     0d
+  credit_spread         BAA10Y                 2026-12-09  2026-12-10     1d
+  initial_claims        ICSA                   2026-12-05  2026-12-10     1d
+  industrial_production IPMAN                  2026-10-01  2026-11-17    24d
+  copper_gold           copper_gold            2026-12-11  2026-12-11     0d
+  spy_200ma             spy_200ma              2026-12-11  2026-12-11     0d
+  unemployment          UNRATE                 2026-11-01  2026-12-04     7d
+  gdp_growth            A191RL1Q225SBEA        2026-07-01  2026-10-29    43d
+  breakeven_5y          T5YIE                  2026-12-10  2026-12-11     0d
+  dxy_trend             dxy_trend              2026-12-11  2026-12-11     0d
+  cpi_yoy               cpi_yoy                2026-11-01  2026-12-10     1d
+  cot_sp500             cot_sp500_netoi        2026-12-01  2026-12-04     7d
+  cot_treasury10y       cot_treasury10y_netoi  2026-12-01  2026-12-04     7d
+  cot_gold              cot_gold_netoi         2026-12-01  2026-12-04     7d
+  cot_crude             cot_crude_netoi        2026-12-01  2026-12-04     7d
+  Data quality: 15/15 indicators in the score
+
+6) อะไรจะทำให้เปลี่ยนมุมมอง (regime อันดับ 1 เปลี่ยนเมื่อคะแนนข้ามเส้น 50)
+  Growth 62.3: ต่ำกว่า 50 (-12.3) -> STAGFLATION
+  Inflation 50.8: ต่ำกว่า 50 (-0.8) -> GOLDILOCKS
+  ใกล้เส้นเปลี่ยนที่สุด 0.8 คะแนน - เปลี่ยนได้ง่ายในสัปดาห์เดียว
+
+7) ผลงานหลังหักต้นทุน
+                                week      since 2026-06-03
+  Paper (after costs)         -1.56%                -3.87%
+  60/40 SPY/AGG               -1.26%           ไม่มีข้อมูล
+  Core mix (no tilt)          -0.97%                -5.57%
+  Paper value $2,883.91 | max drawdown 7.6% | rebalance cost this week 0.009%
+
+8) AI thesis (อธิบายสัดส่วนข้อ 4 ไม่ได้เปลี่ยนสัดส่วน)
+  (ไม่มี thesis สัปดาห์นี้)
+
+--------------------------------------------
+Technical details
+  Alert reason: low confidence: 36.2%
+  Growth score 62.3 | Inflation score 50.8 (0-100, 50 = neutral)
+  Calibrated p(REFLATION) 60% (tau 3.5, reports/calibration.md) - shown only, not traded
+  V2 classifier: TRANSITIONING (distance from centre 13.1 / 100)
+  Strategy config v1: {'tau': 20.0, 'momentum_threshold': -0.05, 'vol_target': 0.1, 'invested_fraction': 0.8, 'rebalance_band': 0.0}
+  Shadow configs (paper only):
+  v2: REFLATION 36%  week (first week)
+  v3: REFLATION 36%  week (first week)
+  v4: REFLATION 60%  week (first week)
+  Core vs tilt v2 (shadow): confidence 3%, core 72%, largest tilts IEF -0.1pp, EEM +0.1pp, IWM +0.1pp, TLT -0.0pp
+  Core vs tilt v3 (shadow): confidence 3%, core 72%, largest tilts IEF -0.1pp, EEM +0.1pp, IWM +0.1pp, TLT -0.0pp
+  Core vs tilt v4 (shadow): confidence 20%, core 74%, largest tilts IEF -0.9pp, EEM +0.9pp, TLT -0.7pp, IWM +0.6pp
+  Run: scheduled 2026-12-11T01:07:00+00:00, started 2026-12-11T16:20:49+00:00 (15h14m late)
+
+_ข้อเสนอของระบบอัตโนมัติ ไม่ใช่คำแนะนำการลงทุนส่วนบุคคล_
+
