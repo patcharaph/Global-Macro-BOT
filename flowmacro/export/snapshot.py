@@ -22,7 +22,8 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from flowmacro.regime.indicators import STALE_THRESHOLD_DAYS, stale_threshold
+from flowmacro.data.point_in_time import read_point_in_time
+from flowmacro.regime.indicators import MAX_AGE_DAYS, STALE_THRESHOLD_DAYS, stale_threshold
 
 BANGKOK = ZoneInfo("Asia/Bangkok")
 SCHEMA_VERSION = 1
@@ -43,7 +44,7 @@ _PROB_SERIES = {
     "STAGFLATION": "regime_prob_stagflation",
     "DEFLATION": "regime_prob_deflation",
 }
-_LOOKBACK_DAYS = 400  # covers quarterly GDP (threshold 100d) with room to spare
+_LOOKBACK_DAYS = 400  # covers quarterly GDP (threshold 110d) with room to spare
 
 ReadFn = Callable[[str, str], pd.Series]
 
@@ -69,7 +70,7 @@ def _price_tickers() -> list[str]:
 
 def tracked_series() -> list[str]:
     """Indicator inputs, pipeline outputs and every allocatable asset's price."""
-    return sorted(set(STALE_THRESHOLD_DAYS) | set(_price_tickers()))
+    return sorted(set(MAX_AGE_DAYS) | set(STALE_THRESHOLD_DAYS) | set(_price_tickers()))
 
 
 def _last(read: ReadFn, sid: str, start: str) -> tuple[date | None, float | None]:
@@ -82,6 +83,15 @@ def _last(read: ReadFn, sid: str, start: str) -> tuple[date | None, float | None
     return s.index[-1].date(), float(s.iloc[-1])
 
 
+def _published(read: ReadFn, sid: str, start: str, today: date) -> date | None:
+    """Latest publication date known on `today` (same source as the regime score)."""
+    try:
+        s = read_point_in_time(sid, start=start, end=str(today), read=read).dropna()
+    except Exception:
+        return None
+    return s.index[-1].date() if not s.empty else None
+
+
 def build_snapshot(read: ReadFn, today: date, job: str, generated_at: datetime | None = None) -> dict[str, Any]:
     """Assemble the snapshot dict. `read(series_id, start)` returns a dated Series."""
     start = str(today - timedelta(days=_LOOKBACK_DAYS))
@@ -90,11 +100,19 @@ def build_snapshot(read: ReadFn, today: date, job: str, generated_at: datetime |
     series: dict[str, dict[str, Any]] = {}
     for sid in tracked_series():
         as_of, _ = _last(read, sid, start)
-        max_age = stale_threshold(sid)
-        age = (today - as_of).days if as_of else None
+        if sid in MAX_AGE_DAYS:
+            # Indicators: age since publication, the rule the score uses (issue #23).
+            # By observation date GDP and IPMAN were "stale" on their release day.
+            max_age = MAX_AGE_DAYS[sid]
+            published = _published(read, sid, start, today) if as_of else None
+        else:
+            max_age = stale_threshold(sid)
+            published = as_of
+        age = (today - published).days if published else None
         series[sid] = {
             "source": _source_of(sid),
             "as_of": as_of.isoformat() if as_of else None,
+            "published": published.isoformat() if published else None,
             "age_days": age,
             "max_age_days": max_age,
             "fresh": age is not None and age <= max_age,
@@ -142,6 +160,7 @@ def build_snapshot(read: ReadFn, today: date, job: str, generated_at: datetime |
             "v3_dominant_prob_pct": "Probability of that regime, 0–100",
             "v2_distance": "V2 classifier |growth-50| + |inflation-50|, 0–100 (secondary)",
             "as_of": "Date of the latest stored observation (not its release date)",
+            "published": "Date the latest value became available; age_days counts from here",
         },
         "disclaimer": "Research output, not investment advice.",
     }
