@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-16T03:14:35+07:00",
+  "generated_at": "2026-12-16T19:17:10+07:00",
   "job": "daily",
   "recommendation": {
     "run_date": "2026-12-11",
@@ -68,8 +68,8 @@
       },
       "BTC-USD": {
         "source": "yfinance",
-        "as_of": "2026-12-15",
-        "age_days": 1,
+        "as_of": "2026-12-16",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -201,8 +201,8 @@
       },
       "copper_gold": {
         "source": "yfinance (derived)",
-        "as_of": "2026-12-15",
-        "age_days": 1,
+        "as_of": "2026-12-16",
+        "age_days": 0,
         "max_age_days": 3,
         "fresh": true
       },
@@ -323,9 +323,9 @@
   "run": {
     "trigger": "schedule",
     "cron": "7 1 * * *",
-    "scheduled_for": "2026-12-15T01:07:00+00:00",
-    "started_at": "2026-12-15T20:14:14+00:00",
-    "finished_at": "2026-12-15T20:14:35+00:00",
-    "delay_minutes": 1147
+    "scheduled_for": "2026-12-16T01:07:00+00:00",
+    "started_at": "2026-12-16T12:16:42+00:00",
+    "finished_at": "2026-12-16T12:17:10+00:00",
+    "delay_minutes": 670
   }
 }
