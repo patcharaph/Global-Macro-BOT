@@ -3,26 +3,11 @@ import pandas as pd
 
 TIER_WEIGHTS = {1: 0.50, 2: 0.30, 3: 0.20}
 
-# Expected max days between updates per series (based on release frequency)
+# Pipeline outputs (weekly job): max days since the stored date. Indicators use
+# MAX_AGE_DAYS below; price tickers use _DEFAULT_STALE_DAYS.
 STALE_THRESHOLD_DAYS: dict[str, int] = {
-    # Daily FRED (5 days to tolerate weekends + bank holidays)
-    "T10Y2Y": 5, "BAA10Y": 5, "T5YIE": 5,
-    # Weekly FRED
-    "ICSA": 10,
-    # Monthly FRED / derived
-    "IPMAN": 45, "UNRATE": 45, "CPIAUCSL": 45, "cpi_yoy": 45,
-    # Quarterly FRED
-    "A191RL1Q225SBEA": 100,
-    # Price-derived (daily)
-    "copper_gold": 3, "spy_200ma": 3, "dxy_trend": 3,
-    # Pipeline outputs (weekly job)
     "regime_code": 10, "regime_confidence": 10,
     "growth_score": 10, "inflation_score": 10,
-    # COT (weekly CFTC release, Friday)
-    "cot_sp500_net": 10, "cot_treasury10y_net": 10,
-    "cot_gold_net": 10, "cot_crude_net": 10,
-    "cot_sp500_netoi": 10, "cot_treasury10y_netoi": 10,
-    "cot_gold_netoi": 10, "cot_crude_netoi": 10,
 }
 
 # Scoring (issue #11): an indicator whose latest PUBLICATION is older than this
@@ -37,11 +22,17 @@ MAX_AGE_DAYS: dict[str, int] = {
     "A191RL1Q225SBEA": 110,                            # quarterly
     "cot_sp500_netoi": 14, "cot_treasury10y_netoi": 14,
     "cot_gold_netoi": 14, "cot_crude_netoi": 14,       # weekly (Friday release)
+    # Raw inputs of the indicators above; not scored, reported in latest.json
+    "CPIAUCSL": 45,
+    "cot_sp500_net": 14, "cot_treasury10y_net": 14,
+    "cot_gold_net": 14, "cot_crude_net": 14,
 }
 
 
 def max_age_days(series_id: str) -> int:
     return MAX_AGE_DAYS.get(series_id, 14)
+
+
 _DEFAULT_STALE_DAYS = 3  # fallback for price tickers
 
 

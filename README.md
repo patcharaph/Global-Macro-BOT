@@ -459,7 +459,7 @@ Personal tool สำหรับใช้ส่วนตัวเท่านั
 
 ## Public data snapshot
 
-The daily and weekly jobs write `public/latest.json` (latest recommendation, V3 regime and probability, post-filter weights, and the as-of date and freshness of every input series). Read it without logging in:
+The daily and weekly jobs write `public/latest.json` (latest recommendation, V3 regime and probability, post-filter weights, and the as-of date, publication date and freshness of every input series). Indicator ages count from publication, the same rule as the regime score. Read it without logging in:
 
 ```bash
 curl -sS https://raw.githubusercontent.com/patcharaph/Global-Macro-BOT/main/public/latest.json
