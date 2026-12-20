@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-19T13:05:47+07:00",
+  "generated_at": "2026-12-20T13:09:00+07:00",
   "job": "daily",
   "recommendation": {
     "run_date": "2026-12-18",
@@ -46,20 +46,20 @@
       "A191RL1Q225SBEA": {
         "source": "fred",
         "as_of": "2026-07-01",
-        "age_days": 171,
+        "age_days": 172,
         "max_age_days": 100,
         "fresh": false
       },
       "BAA10Y": {
         "source": "fred",
         "as_of": "2026-12-16",
-        "age_days": 3,
+        "age_days": 4,
         "max_age_days": 5,
         "fresh": true
       },
       "BTC-USD": {
         "source": "yfinance",
-        "as_of": "2026-12-19",
+        "as_of": "2026-12-20",
         "age_days": 0,
         "max_age_days": 3,
         "fresh": true
@@ -67,238 +67,238 @@
       "CPIAUCSL": {
         "source": "fred",
         "as_of": "2026-11-01",
-        "age_days": 48,
+        "age_days": 49,
         "max_age_days": 45,
         "fresh": false
       },
       "DBC": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "EEM": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "EFA": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "GLD": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "ICSA": {
         "source": "fred",
         "as_of": "2026-12-12",
-        "age_days": 7,
+        "age_days": 8,
         "max_age_days": 10,
         "fresh": true
       },
       "IEF": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "IPMAN": {
         "source": "fred",
         "as_of": "2026-11-01",
-        "age_days": 48,
+        "age_days": 49,
         "max_age_days": 45,
         "fresh": false
       },
       "IWM": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "QQQ": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "SHY": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "SLV": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "SPY": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "T10Y2Y": {
         "source": "fred",
         "as_of": "2026-12-17",
-        "age_days": 2,
+        "age_days": 3,
         "max_age_days": 5,
         "fresh": true
       },
       "T5YIE": {
         "source": "fred",
         "as_of": "2026-12-17",
-        "age_days": 2,
+        "age_days": 3,
         "max_age_days": 5,
         "fresh": true
       },
       "TLT": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "UNRATE": {
         "source": "fred",
         "as_of": "2026-11-01",
-        "age_days": 48,
+        "age_days": 49,
         "max_age_days": 45,
         "fresh": false
       },
       "UUP": {
         "source": "yfinance",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "copper_gold": {
         "source": "yfinance (derived)",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "cot_crude_net": {
         "source": "cftc",
         "as_of": "2026-12-14",
-        "age_days": 5,
+        "age_days": 6,
         "max_age_days": 10,
         "fresh": true
       },
       "cot_crude_netoi": {
         "source": "cftc",
         "as_of": "2026-12-14",
-        "age_days": 5,
+        "age_days": 6,
         "max_age_days": 10,
         "fresh": true
       },
       "cot_gold_net": {
         "source": "cftc",
         "as_of": "2026-12-14",
-        "age_days": 5,
+        "age_days": 6,
         "max_age_days": 10,
         "fresh": true
       },
       "cot_gold_netoi": {
         "source": "cftc",
         "as_of": "2026-12-14",
-        "age_days": 5,
+        "age_days": 6,
         "max_age_days": 10,
         "fresh": true
       },
       "cot_sp500_net": {
         "source": "cftc",
         "as_of": "2026-12-14",
-        "age_days": 5,
+        "age_days": 6,
         "max_age_days": 10,
         "fresh": true
       },
       "cot_sp500_netoi": {
         "source": "cftc",
         "as_of": "2026-12-14",
-        "age_days": 5,
+        "age_days": 6,
         "max_age_days": 10,
         "fresh": true
       },
       "cot_treasury10y_net": {
         "source": "cftc",
         "as_of": "2026-12-14",
-        "age_days": 5,
+        "age_days": 6,
         "max_age_days": 10,
         "fresh": true
       },
       "cot_treasury10y_netoi": {
         "source": "cftc",
         "as_of": "2026-12-14",
-        "age_days": 5,
+        "age_days": 6,
         "max_age_days": 10,
         "fresh": true
       },
       "cpi_yoy": {
         "source": "fred",
         "as_of": "2026-11-01",
-        "age_days": 48,
+        "age_days": 49,
         "max_age_days": 45,
         "fresh": false
       },
       "dxy_trend": {
         "source": "yfinance (derived)",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       },
       "growth_score": {
         "source": "pipeline",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 10,
         "fresh": true
       },
       "inflation_score": {
         "source": "pipeline",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 10,
         "fresh": true
       },
       "regime_code": {
         "source": "pipeline",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 10,
         "fresh": true
       },
       "regime_confidence": {
         "source": "pipeline",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 10,
         "fresh": true
       },
       "spy_200ma": {
         "source": "yfinance (derived)",
         "as_of": "2026-12-18",
-        "age_days": 1,
+        "age_days": 2,
         "max_age_days": 3,
         "fresh": true
       }
@@ -314,9 +314,9 @@
   "run": {
     "trigger": "schedule",
     "cron": "7 1 * * *",
-    "scheduled_for": "2026-12-19T01:07:00+00:00",
-    "started_at": "2026-12-19T06:05:29+00:00",
-    "finished_at": "2026-12-19T06:05:47+00:00",
-    "delay_minutes": 298
+    "scheduled_for": "2026-12-20T01:07:00+00:00",
+    "started_at": "2026-12-20T06:08:45+00:00",
+    "finished_at": "2026-12-20T06:09:00+00:00",
+    "delay_minutes": 302
   }
 }
